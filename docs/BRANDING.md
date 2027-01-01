@@ -1,4 +1,4 @@
-# Build 5.2: desktop branding and stock boot splash
+# Build 6: desktop branding and stock boot splash
 
 This is an unofficial personal Fedora-based remix, not an official Fedora
 product and not affiliated with, endorsed or sponsored by Red Hat or Fedora.
@@ -12,8 +12,8 @@ Remix secondary mark and a distinct remix name. See
 [Fedora Remix](https://fedoraproject.org/wiki/Remix).
 The packaged Fedora Remix assets remain installed. User-supplied SVGs are
 retained unchanged in /usr/share/kinoite/branding:
-- kinoite-wordmark.svg (Fedora_Kinoite_2021.svg): About this System.
-- kinoite-symbol.svg (fedora-kinoite-logo.svg): general OS icon.
+- kinoite-wordmark.svg (Fedora_Kinoite_2021.svg): retained alternate artwork.
+- kinoite-symbol.svg (fedora-kinoite-logo.svg): general OS icon and About this System.
 - kinoite-launcher.svg (fedora-kinoite-logo-padding.svg): padded launcher.
 See the community [Kinoite logo for Kickoff discussion](https://discussion.fedoraproject.org/t/kinoite-logo-for-kickoff/107398)
 for context on the standalone artwork. The supplied files are not a grant
@@ -24,16 +24,16 @@ of trademark permission.
   never changed. ID, ID_LIKE, VARIANT_ID, PLATFORM_ID, version/build fields
   and deployment names remain unchanged.
 - About this System reads Name, LogoPath and Variant from kcm-about-distrorc.
-  It appends VERSION_ID. The supplied transparent horizontal vector logo
-  is retained unchanged; check dark and light theme contrast on a real
-  desktop. User-local settings and locally modified /etc overrides can
+  It appends VERSION_ID. Build 6 uses the standalone K symbol to avoid the
+  redundant horizontal wordmark and low-contrast lettering. User-local settings and locally modified /etc overrides can
   still take precedence.
 - New-account panels use the existing personal-kinoite icon name, now
   pointing to the padded K SVG. Prior panels using that name or inherited
   start-here/fedora-logo-icon aliases also benefit without editing their
   home config. Explicitly customized launcher icons are respected.
 - New accounts get Fastfetch's builtin Fedora-Kinoite logo through
-  /etc/skel/.config/fastfetch/config.jsonc; existing accounts keep their
+  /etc/skel/.config/fastfetch/config.jsonc, now with explicit system information
+  modules; existing accounts keep their
   settings. The OS name is read from os-release.
 - OCI descriptions identify both builds as unofficial; image names, tags,
   numeric OCI version stamping, signing, and update mechanics are unchanged.
@@ -75,11 +75,11 @@ KInfoCenter source:
 ## VM test after updating and rebooting
 
 - Open About this System: expect Fedora Kinoite 45, Custom Remix and the
-  full Kinoite vector mark; verify the repository link and no inherited hot dog.
+  standalone Kinoite vector mark; verify the repository link and no inherited hot dog.
 - Check the launcher on both the existing and a newly created account;
   verify the four pins (no Firefox), dark theme, terminal and audio preferences.
 - In light and dark themes, check logo readability. Existing users who prefer
-  the new Fastfetch logo can run fastfetch -l Fedora-Kinoite.
+  the new Fastfetch logo can run fastfetch --config none --logo Fedora-Kinoite.
 - Run plymouth-set-default-theme (expect bgrt) and sudo lsinitrd /usr/lib/modules/$(uname -r)/initramfs.img.
   Observe boot and LUKS prompt in a VM; then on real EFI hardware check the
   vendor logo, spinner placement and fallback. Avoid testing by changing
@@ -94,11 +94,11 @@ KInfoCenter source:
   and GPU behavior as normal.
 
 
-## Build 6 (not part of 5.2)
+## Build 6 installer acceptance
 
-Produce and validate both standalone ISOs, resolve inherited Sway installer
-branding where supported, and investigate interactive installer-assisted
-NVIDIA MOK enrollment before graphical boot. Guide TPM LUKS enrollment only
+Generate both standalone ISOs with the Kinoite variant and validate their
+Anaconda branding. The guided utility and pre-install public MOK instructions
+are provided; integrated Anaconda MOK enrollment remains a future enhancement. Guide TPM LUKS enrollment only
 after the intended MOK/Secure Boot policy is finalized, retaining a tested
 recovery passphrase. Skip enrollment when already completed, do not enroll
 unexpected certificates, and keep the hardware-neutral path free of NVIDIA

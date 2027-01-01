@@ -1,0 +1,97 @@
+#!/usr/bin/bash
+# Interactive, local-only guided enrollment. No secrets in arguments or files.
+set -euo pipefail
+export LC_ALL=C
+cert=/usr/share/kinoite/keys/nvidia-mok.der
+if (( EUID != 0 )); then
+    exec sudo -- /usr/bin/kinoite-security-setup
+fi
+[[ -t 0 && -t 1 ]] || { echo "Run interactively in a terminal." >&2; exit 1; }
+echo "Fedora Kinoite Custom Remix - security setup"
+echo "Keep your tested LUKS recovery passphrase and a backup available."
+if ! mokutil --sb-state | grep -Fx 'SecureBoot enabled'; then
+    echo "Secure Boot is disabled or unavailable. No changes made."
+    exit 0
+fi
+# Refuse to proceed during any pending shim enrollment/removal/policy change.
+# No automatic clearing of firmware requests.
+if ! findmnt --mountpoint /sys/firmware/efi/efivars >/dev/null; then
+    echo "EFI variables unavailable; cannot safely check pending enrollment."
+    exit 1
+fi
+shopt -s nullglob
+pending=(/sys/firmware/efi/efivars/MokNew-* /sys/firmware/efi/efivars/MokDel-*
+         /sys/firmware/efi/efivars/MokXNew-* /sys/firmware/efi/efivars/MokXDel-*
+         /sys/firmware/efi/efivars/MokSB-* /sys/firmware/efi/efivars/MokDB-*)
+if (( ${#pending[@]} )); then
+    echo "A firmware key/policy request is pending. Reboot and resolve it before TPM setup."
+    mokutil --list-new || true
+    mokutil --list-delete || true
+    exit 0
+fi
+# The certificate exists only in the NVIDIA image. Fail closed if an NVIDIA
+# kmod is installed without the public certificate.
+if [[ -f "$cert" ]]; then
+    if mokutil --test-key "$cert"; then
+        echo "NVIDIA signing certificate is already enrolled."
+    else
+        echo "NVIDIA MOK required before TPM enrollment."
+        openssl x509 -inform DER -in "$cert" -noout -subject -fingerprint -sha256
+        echo "Compare this SHA-256 fingerprint with your independently trusted original MOK.der."
+        echo "Only approve the expected certificate. Choose your own temporary MOK password."
+        echo "Before continuing, ensure you can unlock all encrypted volumes with their recovery passphrases."
+        read -r -p "Type ENROLL to request enrollment, or press Enter to cancel: " answer || exit 0
+        [[ "$answer" == ENROLL ]] || exit 0
+        mokutil --import "$cert"
+        echo "Reboot, choose Enroll MOK, verify/confirm the certificate, and enter the temporary password."
+        echo "Run Security Setup again after reboot. No TPM changes have been made."
+        exit 0
+    fi
+elif rpm -q akmod-nvidia >/dev/null 2>&1 || modinfo -k "$(uname -r)" nvidia >/dev/null 2>&1; then
+    echo "NVIDIA driver detected but its expected certificate is missing; refusing enrollment."
+    exit 1
+else
+    echo "Standard image: no NVIDIA MOK needed."
+fi
+# The mutable root is /sysroot in this OSTree/bootc layout. Never choose
+# an arbitrary LUKS partition and never enumerate unrelated devices as targets.
+source="$(findmnt --mountpoint /sysroot --noheadings --output SOURCE)" || {
+    echo "Cannot identify the installed sysroot. Use the documented manual helper."
+    exit 0
+}
+source="${source%%\[*}"
+[[ "$source" == /dev/* && -b "$source" ]] || {
+    echo "Sysroot is not a single block device; no TPM changes made."
+    exit 0
+}
+fstype="$(findmnt --mountpoint /sysroot --noheadings --output FSTYPE)"
+if [[ "$fstype" == btrfs ]]; then
+    layout="$(btrfs filesystem show --raw /sysroot)"
+    if ! grep -Eq 'Total devices 1([[:space:]]|$)' <<<"$layout"; then
+        echo "Multi-device or unrecognized Btrfs layout; no changes made."
+        exit 0
+    fi
+fi
+parents="$(lsblk --inverse --noheadings --raw --paths --output PATH,FSTYPE "$source")"
+mapfile -t luks < <(awk '$2=="crypto_LUKS" {print $1}' <<<"$parents" | sort -u)
+if (( ${#luks[@]} != 1 )); then
+    echo "No unique encrypted sysroot was found; no changes made."
+    exit 0
+fi
+device="$(realpath -e -- "${luks[0]}")"
+[[ -b "$device" ]] && cryptsetup isLuks --type luks2 "$device" || {
+    echo "Root encryption is not LUKS2; no changes made."; exit 0;
+}
+tpm_nodes=(/dev/tpmrm[0-9]* /dev/tpm[0-9]*)
+if (( ${#tpm_nodes[@]} == 0 )) || ! systemd-cryptenroll --tpm2-device=list; then
+    echo "TPM2 device unavailable; no changes made."; exit 0
+fi
+slots="$(systemd-cryptenroll "$device")"
+if grep -Eq '[[:space:]]tpm2([[:space:]]|$)' <<<"$slots"; then
+    echo "A TPM2 slot already exists. No changes made. If unlocking fails, retain the recovery passphrase and follow the recovery documentation."
+    exit 0
+fi
+echo "Detected encrypted sysroot: $device"
+echo "TPM unlock is optional. It binds to PCR 7 (Secure Boot policy) and may require the recovery passphrase after firmware or key changes."
+echo "The existing helper validates a working passphrase and never deletes keyslots."
+exec /usr/bin/kinoite-tpm-enroll "$device"

@@ -42,6 +42,10 @@ jobs:
         run: |
           python3 tests/build51-branding.test.py
           python3 tests/build52-plymouth.test.py
+          python3 tests/build6-security.test.py
+          python3 tests/build6-iso.test.py
+          bash -n scripts/generate-iso.sh
+          bash -n files/scripts/validate-security-setup.sh
           node tests/build5-panel.test.js
           bash -n files/scripts/branding.sh
           bash -n files/scripts/plymouth.sh
@@ -98,6 +102,10 @@ jobs:
         run: |
           python3 tests/build51-branding.test.py
           python3 tests/build52-plymouth.test.py
+          python3 tests/build6-security.test.py
+          python3 tests/build6-iso.test.py
+          bash -n scripts/generate-iso.sh
+          bash -n files/scripts/validate-security-setup.sh
           node tests/build5-panel.test.js
           bash -n files/scripts/branding.sh
           bash -n files/scripts/plymouth.sh

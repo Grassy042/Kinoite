@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kinoite Security Setup
+Comment=Guided Secure Boot key and TPM disk unlock enrollment
+Icon=security-high
+Exec=konsole --hold -e /usr/bin/kinoite-security-setup
+Terminal=false
+Categories=System;Settings;
+StartupNotify=false

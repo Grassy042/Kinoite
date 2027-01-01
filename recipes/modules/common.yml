@@ -22,6 +22,7 @@ modules:
       - patch-flatpak-notifications.sh
       - plymouth.sh
       - branding.sh
+      - validate-security-setup.sh
   - type: script
     scripts:
       - initramfs.sh

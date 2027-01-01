@@ -15,6 +15,8 @@ See [Actions](https://github.com/Grassy042/Kinoite/actions). Neither image shoul
 
 ## Configuration
 
+Build 6 adds a Security Setup launcher and a verified, versioned local ISO generator; see the installation guide. Both image variants are still pre-release.
+
 The main recipe in `recipes/recipe.yml` imports modules for desktop, repositories/codecs, terminal, gaming, virtualization, recovery, audio, hardware, security and Flatpaks. Native Steam, Virt-Manager, EasyEffects, G502 Hub and system dependencies are built into the image. Everyday apps including Brave, Discord, Surfshark, Waywallen, Vorta and ProtonPlus are declared by the Flatpak module and downloaded after deployment.
 
 The pinned G502 Hub release is installed with upstream device permission rules. Its optional game LIGHTSYNC DLL bridge is not built yet. No per-host secrets or user settings are committed. The default Flatpak module is patched to notify only for missing app IDs (plain application IDs only). Plymouth uses Fedora's packaged BGRT theme (manufacturer firmware logo, spinner fallback); the initramfs includes Plymouth and TPM support. Firmware and installer branding are separate.
@@ -24,7 +26,7 @@ The pinned G502 Hub release is installed with upstream device permission rules. 
 - [Standalone offline ISO and VM tests](docs/INSTALLATION.md)
 - [Image signing, NVIDIA MOK, TPM and disk encryption](docs/SECURITY.md)
 - [Desktop, terminal, audio and Waywallen personalization](docs/PERSONALIZATION.md)
-- [Build 5.2 branding and Discover limitations](docs/BRANDING.md)
+- [Build 6 branding and Discover limitations](docs/BRANDING.md)
 - [Guarded Fedora 45 root mount migration](docs/FILESYSTEM.md)
 
 Verify any published image before use:

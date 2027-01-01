@@ -52,6 +52,21 @@ sudo mokutil --import /usr/share/kinoite/keys/nvidia-mok.der
 
 Only import a matching, expected certificate. Reboot, confirm it physically in MOK Manager, then verify `mokutil --sb-state`, `modinfo -F signer nvidia`, and `nvidia-smi`. Keep the original deployment bootable. Key enrollment is not automatic. The first boot before MOK enrollment may have reduced graphics functionality or no usable NVIDIA display; enroll from the neutral deployment before switching when possible, using the verified public DER from the local key-generation directory. The TPM policy may require the recovery passphrase if Secure Boot policy changes. Never remove the existing LUKS recovery passphrase. For the VM without PCI passthrough, verify packages and module signatures rather than expecting nvidia-smi to detect hardware.
 
+## Build 6 guided setup
+
+After installing, open **Kinoite Security Setup** or run
+`sudo kinoite-security-setup` from a console. The utility authenticates via
+sudo, checks Secure Boot and pending shim requests, skips NVIDIA enrollment
+on the neutral image, shows the exact public certificate fingerprint for
+comparison, and offers a manual enrollment request only when the certificate
+is not enrolled. It returns immediately after requesting a MOK so TPM setup
+cannot happen until the next boot. Use the installer instructions for
+pre-enrollment before first graphical boot on new NVIDIA hardware.
+The existing manual helper below remains the fallback. The guided utility
+detects only a unique LUKS2 sysroot; it refuses ambiguous or unsupported
+layouts. Enrollment does not guarantee boot-time unlock until tested.
+Existing TPM slots are never replaced automatically.
+
 ## TPM2
 
 Install with LUKS2, Secure Boot, and a saved recovery passphrase. The first VM test confirmed TPM unlock after explicit PCR 7 enrollment. New installs are not enrolled automatically.
