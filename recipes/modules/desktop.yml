@@ -4,6 +4,7 @@ type: dnf
 install:
   packages:
     - konsole
+    - plasma-lookandfeel-fedora
     - plasma-discover
     - plasma-discover-flatpak
     - plasma-discover-rpm-ostree

@@ -1,0 +1,12 @@
+[StreamInputs]
+useDefaultInputDevice=true
+visiblePage=pluginsPage
+
+[StreamOutputs]
+useDefaultOutputDevice=true
+plugins=autogain#0,bass_enhancer#0,equalizer#0,limiter#0
+visiblePage=pluginsPage
+visiblePlugin=autogain#0
+
+[Window]
+autostartOnLogin=true
