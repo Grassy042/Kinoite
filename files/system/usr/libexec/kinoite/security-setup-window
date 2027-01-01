@@ -1,0 +1,12 @@
+#!/usr/bin/bash
+# Do not use Konsole --hold: a clear completion prompt allows normal closing.
+status=0
+/usr/bin/kinoite-security-setup || status=$?
+echo
+if (( status == 0 )); then
+    echo "Security Setup finished. Follow any enrollment or reboot instructions above."
+else
+    echo "Security Setup stopped (status $status). Review the message above before retrying."
+fi
+read -r -p "Press Enter to close this window." _ || true
+exit "$status"

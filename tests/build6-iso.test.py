@@ -1,4 +1,4 @@
-"""Offline mock of BlueBuild invocation and signed source validation."""
+"""Offline mock of installer invocation and signed source validation."""
 from pathlib import Path
 import os
 import shutil
@@ -17,6 +17,7 @@ class ISO(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "scripts").mkdir()
         shutil.copy(SCRIPT, self.root / "scripts/generate-iso.sh")
+        shutil.copytree(SCRIPT.parent / "installer", self.root / "scripts/installer")
         (self.root / "cosign.pub").write_text("mock trusted key")
         self.out = self.root / "out"
         self.bin = self.root / "bin"
@@ -28,18 +29,34 @@ class ISO(unittest.TestCase):
 esac''',
             "cosign": '''[[ "$*" == *"@$DIGEST" ]] || exit 1
 [[ "${FAIL_SIGN:-no}" != yes ]]''',
-            "bluebuild": '''if [[ "$2" == --help ]]; then echo --variant; exit 0; fi
-[[ "$2" == --variant && "$3" == kinoite && "$4" == --iso-name ]] || exit 1
-printf 'mock iso' > "$5"
-if [[ "${MOVE_TAG:-no}" == yes ]]; then touch "$MOCK/moved"; fi''',
             "sudo": '[[ "$1" != -- ]] || shift; exec "$@"',
             "podman": '''case "$1" in
 pull|rm) :;;
 create) echo mock-container;;
 cp) echo mock-public-cert > "$3";;
+run)
+    work= iso= source= url= password=
+    for arg in "$@"; do
+      case "$arg" in
+        *:/build-container-installer/build:Z) work="${arg%%:*}";;
+        ISO_NAME=build/*) iso="${arg#ISO_NAME=build/}";;
+        IMAGE_SRC=*) source="${arg#IMAGE_SRC=}";;
+        SECURE_BOOT_KEY_URL=*) url="${arg#SECURE_BOOT_KEY_URL=}";;
+        ENROLLMENT_PASSWORD=*) password="${arg#ENROLLMENT_PASSWORD=}";;
+      esac
+    done
+    [[ "$*" == *"VARIANT=Kinoite"* && "$*" == *"IMAGE_SIGNED=true"* && "$source" == *"@$DIGEST" ]]
+    [[ -f "$work/rootflags.tmpl" ]]
+    if [[ "$source" == *nvidia* ]]; then
+       [[ "$url" == file:///build-container-installer/build/nvidia-mok.der && -s "$work/nvidia-mok.der" && "$password" == 123456abcdef ]]
+    else
+       [[ -z "$url" && -z "$password" ]]
+    fi
+    printf 'mock iso' > "$work/$iso"
+    if [[ "${MOVE_TAG:-no}" == yes ]]; then touch "$MOCK/moved"; fi;;
 *) exit 1;;
 esac''',
-            "openssl": "echo 'SHA256 Fingerprint=TEST'",
+            "openssl": 'if [[ "$1" == rand ]]; then echo 123456abcdef; else echo "SHA256 Fingerprint=TEST"; fi',
         }
         for name, body in mocks.items():
             p = self.bin / name
@@ -50,7 +67,7 @@ esac''',
         return subprocess.run(["bash", str(self.root / "scripts/generate-iso.sh"),
                                variant, str(self.out)], text=True, capture_output=True,
                               env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
-                                       MOCK=str(self.root), DIGEST=DIGEST, **env))
+                                       MOCK=str(self.root), DIGEST=DIGEST, HOME=str(self.root), **env))
 
     def test_both_variants(self):
         for variant in ("standard", "nvidia"):
@@ -61,6 +78,7 @@ esac''',
             self.assertIn(DIGEST, Path(str(iso)+".image").read_text())
             self.assertTrue(Path(str(iso)+".sha256").is_file())
             self.assertEqual(Path(str(iso)+".nvidia-mok.der").exists(), variant == "nvidia")
+            self.assertEqual(Path(str(iso)+".mok-password").exists(), variant == "nvidia")
 
     def test_unverified_or_moved_tag(self):
         self.assertNotEqual(self.run_iso("standard", FAIL_SIGN="yes").returncode, 0)

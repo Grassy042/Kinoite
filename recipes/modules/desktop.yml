@@ -18,4 +18,5 @@ install:
     - plymouth
     - plymouth-scripts
     - plymouth-theme-spinner
+    - librsvg2-tools
 # Leave native Plasma applications intact. No Bazaar or graphical RPM installer.

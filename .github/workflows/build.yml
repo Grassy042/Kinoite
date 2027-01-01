@@ -44,6 +44,8 @@ jobs:
           python3 tests/build52-plymouth.test.py
           python3 tests/build6-security.test.py
           python3 tests/build6-iso.test.py
+          python3 tests/build61.test.py
+          bash -n files/scripts/splash-branding.sh
           bash -n scripts/generate-iso.sh
           bash -n files/scripts/validate-security-setup.sh
           node tests/build5-panel.test.js
@@ -104,6 +106,8 @@ jobs:
           python3 tests/build52-plymouth.test.py
           python3 tests/build6-security.test.py
           python3 tests/build6-iso.test.py
+          python3 tests/build61.test.py
+          bash -n files/scripts/splash-branding.sh
           bash -n scripts/generate-iso.sh
           bash -n files/scripts/validate-security-setup.sh
           node tests/build5-panel.test.js

@@ -1,4 +1,4 @@
-# Build 6: desktop branding and stock boot splash
+# Build 6.1: desktop branding and boot splash
 
 This is an unofficial personal Fedora-based remix, not an official Fedora
 product and not affiliated with, endorsed or sponsored by Red Hat or Fedora.
@@ -12,7 +12,7 @@ Remix secondary mark and a distinct remix name. See
 [Fedora Remix](https://fedoraproject.org/wiki/Remix).
 The packaged Fedora Remix assets remain installed. User-supplied SVGs are
 retained unchanged in /usr/share/kinoite/branding:
-- kinoite-wordmark.svg (Fedora_Kinoite_2021.svg): retained alternate artwork.
+- kinoite-wordmark.svg (Fedora_Kinoite_2021.svg): horizontal artwork for README and white boot variant.
 - kinoite-symbol.svg (fedora-kinoite-logo.svg): general OS icon and About this System.
 - kinoite-launcher.svg (fedora-kinoite-logo-padding.svg): padded launcher.
 See the community [Kinoite logo for Kickoff discussion](https://discussion.fedoraproject.org/t/kinoite-logo-for-kickoff/107398)
@@ -33,20 +33,25 @@ of trademark permission.
   home config. Explicitly customized launcher icons are respected.
 - New accounts get Fastfetch's builtin Fedora-Kinoite logo through
   /etc/skel/.config/fastfetch/config.jsonc, now with explicit system information
-  modules; existing accounts keep their
+  modules; the disk module reports /sysroot instead of the tiny composefs overlay. Existing accounts keep their
   settings. The OS name is read from os-release.
 - OCI descriptions identify both builds as unofficial; image names, tags,
   numeric OCI version stamping, signing, and update mechanics are unchanged.
-- Stock Plymouth: both images select bgrt, verify the RPM-owned theme
-  files (excluding timestamps, which OCI builds can normalize; digests and
-  other file attributes are still verified) and check the stock flags,
-  spinner images and two-step plugin in
-  each initramfs. No position, animation, firmware logo, watermark or
-  other theme assets are replaced. Firmware supplies the vendor image and
-  coordinates; if absent or invalid, Plymouth uses its stock fallback.
-  The actual appearance requires a boot test; a VM may show its virtual
-  firmware logo instead of a physical vendor. EFI, LUKS and TPM policy
-  are unchanged.
+- Plymouth: first verify the RPM-owned BGRT assets (except normalized OCI
+  mtimes), then clone stock artwork into the separate kinoite-bgrt theme.
+  The only graphical replacement is a white horizontal watermark; stock
+  firmware positioning, spinner, dialog and fallback stay unchanged.
+  The initramfs must contain the clone, watermark, spinner and plugin.
+- The separate splash-only Kinoite LookAndFeel package copies Breeze's
+  post-login splash and replaces its center Plasma icon with a white
+  standalone Kinoite symbol. Existing explicit user splash choices override
+  the system default. Plasma Login Manager, lock screen and the global
+  theme stay stock. The stock KDE credit is retained.
+- DEFAULT_HOSTNAME=fedora-kinoite is the fallback when no hostname has
+  been explicitly configured. Existing hostnames are not overwritten.
+- The normal and NVIDIA ISOs specify the Kinoite installer variant; no
+  aftermarket Anaconda artwork is added. The exact appearance of Plymouth,
+  the Plasma splash and first-login defaults must be checked in a VM.
 
 ## Discover: why the update still displays default and Unknown
 
@@ -80,7 +85,7 @@ KInfoCenter source:
   verify the four pins (no Firefox), dark theme, terminal and audio preferences.
 - In light and dark themes, check logo readability. Existing users who prefer
   the new Fastfetch logo can run fastfetch --config none --logo Fedora-Kinoite.
-- Run plymouth-set-default-theme (expect bgrt) and sudo lsinitrd /usr/lib/modules/$(uname -r)/initramfs.img.
+- Run plymouth-set-default-theme (expect kinoite-bgrt) and sudo lsinitrd /usr/lib/modules/$(uname -r)/initramfs.img.
   Observe boot and LUKS prompt in a VM; then on real EFI hardware check the
   vendor logo, spinner placement and fallback. Avoid testing by changing
   kernel arguments or firmware keys merely for cosmetics.
@@ -94,11 +99,10 @@ KInfoCenter source:
   and GPU behavior as normal.
 
 
-## Build 6 installer acceptance
+## Build 6.1 installer acceptance
 
 Generate both standalone ISOs with the Kinoite variant and validate their
-Anaconda branding. The guided utility and pre-install public MOK instructions
-are provided; integrated Anaconda MOK enrollment remains a future enhancement. Guide TPM LUKS enrollment only
+Anaconda branding. The NVIDIA ISO requests the verified project MOK and the standard ISO requests none. Firmware confirmation remains manual; integrated custom Anaconda UI is not needed. Guide TPM LUKS enrollment only
 after the intended MOK/Secure Boot policy is finalized, retaining a tested
 recovery passphrase. Skip enrollment when already completed, do not enroll
 unexpected certificates, and keep the hardware-neutral path free of NVIDIA

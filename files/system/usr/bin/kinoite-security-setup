@@ -13,28 +13,23 @@ if ! mokutil --sb-state | grep -Fx 'SecureBoot enabled'; then
     echo "Secure Boot is disabled or unavailable. No changes made."
     exit 0
 fi
-# Refuse to proceed during any pending shim enrollment/removal/policy change.
-# No automatic clearing of firmware requests.
-if ! findmnt --mountpoint /sys/firmware/efi/efivars >/dev/null; then
-    echo "EFI variables unavailable; cannot safely check pending enrollment."
-    exit 1
+# Never proceed while shim enrollment/removal/policy requests are pending.
+if /usr/libexec/kinoite/check-mok-pending; then
+    :
+else
+    status=$?
+    if (( status == 1 )); then exit 0; fi
+    exit "$status"
 fi
 shopt -s nullglob
-pending=(/sys/firmware/efi/efivars/MokNew-* /sys/firmware/efi/efivars/MokDel-*
-         /sys/firmware/efi/efivars/MokXNew-* /sys/firmware/efi/efivars/MokXDel-*
-         /sys/firmware/efi/efivars/MokSB-* /sys/firmware/efi/efivars/MokDB-*)
-if (( ${#pending[@]} )); then
-    echo "A firmware key/policy request is pending. Reboot and resolve it before TPM setup."
-    mokutil --list-new || true
-    mokutil --list-delete || true
-    exit 0
-fi
 # The certificate exists only in the NVIDIA image. Fail closed if an NVIDIA
 # kmod is installed without the public certificate.
 if [[ -f "$cert" ]]; then
-    if mokutil --test-key "$cert"; then
+    if /usr/libexec/kinoite/check-mok "$cert"; then
         echo "NVIDIA signing certificate is already enrolled."
     else
+        status=$?
+        if (( status != 1 )); then echo "Cannot verify NVIDIA MOK; no changes made." >&2; exit 1; fi
         echo "NVIDIA MOK required before TPM enrollment."
         openssl x509 -inform DER -in "$cert" -noout -subject -fingerprint -sha256
         echo "Compare this SHA-256 fingerprint with your independently trusted original MOK.der."
@@ -93,5 +88,5 @@ if grep -Eq '[[:space:]]tpm2([[:space:]]|$)' <<<"$slots"; then
 fi
 echo "Detected encrypted sysroot: $device"
 echo "TPM unlock is optional. It binds to PCR 7 (Secure Boot policy) and may require the recovery passphrase after firmware or key changes."
-echo "The existing helper validates a working passphrase and never deletes keyslots."
+echo "The helper prompts once for an existing LUKS passphrase and never deletes keyslots."
 exec /usr/bin/kinoite-tpm-enroll "$device"

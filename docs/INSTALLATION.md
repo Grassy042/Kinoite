@@ -1,4 +1,4 @@
-# Build 6 release candidate: standalone installation
+# Build 6.1 release candidate: standalone installation
 
 Development image references:
 - Standard: `ghcr.io/grassy042/kinoite-testing:br-development-45`
@@ -10,11 +10,15 @@ tests pass. Back up all important data before repartitioning.
 
 ## Generate both offline ISOs
 
-On the Fedora build PC, check out development. Install the BlueBuild CLI
-([official guide](https://blue-build.org/how-to/install-cli/)), Cosign, Skopeo,
-Podman and OpenSSL, and ensure enough disk space. Use the trusted repository
-`cosign.pub` (verify it independently if necessary). Wait until **both** Build 6
-image jobs have published successfully before running:
+On the Fedora build PC, check out development. Install Cosign
+([official Sigstore installation guide](https://docs.sigstore.dev/cosign/system_config/installation/)),
+Skopeo, Podman and OpenSSL, and ensure enough disk space. The helper prints
+missing dependencies and progress instead of exiting silently. BlueBuild CLI
+is no longer required for generating an ISO; the helper invokes the same
+underlying [build-container-installer](https://github.com/JasonN3/build-container-installer/tree/v1.5.0)
+directly with its Kinoite variant and explicit certificate configuration.
+Use the trusted repository `cosign.pub`. Wait until both Build 6.1 image
+jobs have published successfully before running:
 
 ```bash
 git switch development
@@ -23,20 +27,19 @@ bash scripts/generate-iso.sh standard
 bash scripts/generate-iso.sh nvidia
 ```
 
-The helper explicitly selects `--variant kinoite` in BlueBuild's
-[ISO generator](https://blue-build.org/how-to/generate-iso/) (which uses
-build-container-installer). This is the supported installer variant option,
-rather than patching Anaconda binaries or the installed OS. The actual
-Anaconda product name, stock logo, welcome screen and installation paths
-still require VM verification. If the CLI doesn't expose that option, the
-script fails; don't silently fall back to Sway. Full custom Anaconda artwork
-and an integrated enrollment spoke are not implemented.
+The builder version is locked to v1.5.0 and its resolved digest is recorded.
+It runs a privileged container, as BlueBuild's generator did; only use this
+trusted builder on your build PC. Anaconda retains the stock Kinoite variant.
+No custom installer binaries, PLM modifications or automatic partitioning.
 
 The script verifies the source image digest against the repository's public
 Cosign key, checks the version label, checks for tag changes around the build,
 and writes versioned ISO files, a SHA-256 checksum and a source manifest
 (`.image`) to `output/`. For NVIDIA, it also exports a **public** certificate
-sidecar from the verified OCI image. No private key is required.
+sidecar from the verified OCI image. If the original public MOK is present
+under ~/.local/share/kinoite-mok/MOK.der, the helper compares exact bytes.
+No private key is required. The image payload is fetched by the verified
+digest while the installed update reference remains the development tag.
 The installer uses a tag so the installed system can track normal updates;
 the pre/post-build checks do not make a tag immutable. Verify the installed
 digest against the manifest and signed update policy before accepting the ISO.
@@ -56,35 +59,35 @@ OS image, not Flatpaks; network is needed to fetch those after installation.
 
 ## NVIDIA: prepare Secure Boot first
 
-On an already-installed machine with the matching project's MOK enrolled,
-no repeat enrollment is needed. Check with
-`sudo mokutil --test-key /path/to/verified/nvidia-mok.der`.
+The generated NVIDIA ISO contains the verified **public** project MOK and
+uses the builder's standard post-install MokManager enrollment request. The
+standard ISO explicitly supplies no MOK (no Universal Blue certificate).
+The temporary confirmation code is in the NVIDIA ISO's `.mok-password`
+sidecar. It is also embedded in the installer and is not a secret; never use
+a disk or account password as the MOK confirmation code.
 
-On new hardware: prefer enrolling the independently verified public certificate
-**before installing** using the existing Fedora system or a trusted
-Secure Boot-capable Fedora live environment with mokutil. Copy only the
-public DER sidecar to accessible removable storage. Compare its SHA-256
-fingerprint to the original certificate from the key-generation machine
-(as in [SECURITY.md](SECURITY.md)), then request enrollment:
+Compare the public certificate fingerprint with the original MOK.der before
+installing. Keep a verified recovery passphrase for any encrypted OS.
+On the first installed boot, confirm only the matching project certificate
+in MokManager with the sidecar code. Do not accept an unrelated key. If the
+firmware prompt is absent, use Security Setup on the installed OS (or enroll
+the verified public DER from trusted Fedora live media with
+`sudo mokutil --import /path/to/nvidia-mok.der`). The upstream installer
+request is best-effort; actual firmware enrollment requires manual
+confirmation. Already-enrolled systems do not need to enroll again.
+**Complete MOK enrollment before TPM enrollment.**
+
+On the installed NVIDIA system check actual membership:
 
 ```bash
-openssl x509 -inform DER -in /path/to/verified/nvidia-mok.der -noout -subject -fingerprint -sha256
-sudo mokutil --import /path/to/verified/nvidia-mok.der
+sudo /usr/libexec/kinoite/check-mok /usr/share/kinoite/keys/nvidia-mok.der
 ```
 
-Choose your own temporary password. Reboot through Fedora's shim, confirm
-the expected MOK in MokManager, then check it is enrolled. Do not enroll
-unknown keys (the generator may offer its own unrelated certificate).
-Save the LUKS recovery passphrase of any existing encrypted OS first;
-firmware trust changes may invalidate its TPM policy.
-
-If no earlier Fedora system is available, install with LUKS and **do not
-enroll TPM yet**. On the installed system, run the Security Setup launcher.
-If NVIDIA graphics are unavailable, use a text console (Ctrl+Alt+F3) and
-run `sudo kinoite-security-setup`. If that console is unusable, return to
-trusted live media and enroll the verified certificate there. The integrated
-Anaconda enrollment UI is not yet implemented; no universal first-boot
-graphics fallback has been validated.
+Do not rely only on the exit status of mokutil --test-key. The helper checks
+its exact response and independently compares the exported enrolled DER.
+If graphics are unavailable before enrollment, use a text console
+(Ctrl+Alt+F3) or a trusted live Fedora environment. No universal fallback
+has been verified on physical hardware.
 
 ## After installation: Security Setup
 
@@ -99,10 +102,10 @@ stores a password, guesses a disk, or deletes an existing LUKS slot.
   choose ENROLL, then reboot and confirm in MokManager. Reopen the utility.
 - Standard: skips NVIDIA enrollment.
 - TPM: once MOK state is settled, it detects a single encrypted LUKS2 root
-  and delegates to the existing passphrase-checking TPM helper. An existing
+  and delegates to the TPM helper, which authenticates once using systemd-cryptenroll. An existing
   TPM slot is left untouched. TPM enrollment is optional and uses PCR 7.
   Keep the recovery passphrase; verify keyslot and actual automatic unlocking
-  by reboot. The helper does not rewrite crypttab/initramfs or change keyslots
+  by reboot. The utility displays an explicit final message and Enter closes its launcher window. The helper does not rewrite crypttab/initramfs or change keyslots
   other than adding the new token. Complex layouts are deliberately refused.
   If unlocking fails, use the recovery passphrase and investigate before
   attempting any replacement enrollment.
@@ -119,7 +122,8 @@ virtual disk and a snapshot. Test both ISO variants separately.
   signature policy is enforced (`ostree-image-signed:docker://...`).
   If installer policy is not correct, do not declare the ISO ready; verify
   the image and switch to the signed policy as documented below.
-- Check the normal KDE login, new-user panel, Fastfetch (logo + hardware),
+- Check first-login hostname, Flatpak service state, standard BGRT geometry with the white wordmark, and post-login Kinoite splash.
+- Check the normal KDE login, new-user panel, Fastfetch (logo + hardware and physical sysroot disk),
   About this System, G502, EasyEffects, Discover and eventual Flatpaks.
 - Test MOK cancellation, already-enrolled, standard image skip, TPM skip,
   successful TPM enrollment and passphrase recovery. Never clear physical
@@ -144,5 +148,5 @@ sudo reboot
 
 For NVIDIA use the NVIDIA reference instead. Do not switch variants without
 planning hardware support and MOK enrollment. No new ISO is required for
-ordinary updates. See [FILESYSTEM.md](FILESYSTEM.md) for the guarded Fedora 45
+ordinary updates. Fresh ISO installations attempt the guarded offline Btrfs root migration; check /root/kinoite-install-rootflags.log and the booted mounts. See [FILESYSTEM.md](FILESYSTEM.md) for the guarded Fedora 45
 Btrfs root migration; OS rollback and data snapshots are distinct.

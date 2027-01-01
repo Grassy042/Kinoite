@@ -26,6 +26,7 @@ def update_os_release(text):
         "PRETTY_NAME": f'"Fedora Kinoite {version[0]}"',
         "VARIANT": '"Custom Remix"',
         "LOGO": SYSTEM_ICON_NAME,
+        "DEFAULT_HOSTNAME": "fedora-kinoite",
         "HOME_URL": '"https://github.com/Grassy042/Kinoite"',
         "DOCUMENTATION_URL": '"https://github.com/Grassy042/Kinoite/tree/development/docs"',
         "BUG_REPORT_URL": '"https://github.com/Grassy042/Kinoite/issues"',

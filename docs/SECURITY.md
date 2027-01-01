@@ -50,9 +50,9 @@ openssl x509 -inform DER -in /usr/share/kinoite/keys/nvidia-mok.der -noout -fing
 sudo mokutil --import /usr/share/kinoite/keys/nvidia-mok.der
 ```
 
-Only import a matching, expected certificate. Reboot, confirm it physically in MOK Manager, then verify `mokutil --sb-state`, `modinfo -F signer nvidia`, and `nvidia-smi`. Keep the original deployment bootable. Key enrollment is not automatic. The first boot before MOK enrollment may have reduced graphics functionality or no usable NVIDIA display; enroll from the neutral deployment before switching when possible, using the verified public DER from the local key-generation directory. The TPM policy may require the recovery passphrase if Secure Boot policy changes. Never remove the existing LUKS recovery passphrase. For the VM without PCI passthrough, verify packages and module signatures rather than expecting nvidia-smi to detect hardware.
+Only import a matching, expected certificate. Reboot, confirm it physically in MOK Manager, then verify `mokutil --sb-state`, `modinfo -F signer nvidia`, and `nvidia-smi`. Keep the original deployment bootable. Actual firmware key enrollment always requires manual physical confirmation; Build 6.1 NVIDIA ISOs request the project certificate at installation. The first boot before MOK enrollment may have reduced graphics functionality or no usable NVIDIA display; enroll from the neutral deployment before switching when possible, using the verified public DER from the local key-generation directory. The TPM policy may require the recovery passphrase if Secure Boot policy changes. Never remove the existing LUKS recovery passphrase. For the VM without PCI passthrough, verify packages and module signatures rather than expecting nvidia-smi to detect hardware.
 
-## Build 6 guided setup
+## Build 6.1 guided setup
 
 After installing, open **Kinoite Security Setup** or run
 `sudo kinoite-security-setup` from a console. The utility authenticates via
@@ -62,7 +62,7 @@ comparison, and offers a manual enrollment request only when the certificate
 is not enrolled. It returns immediately after requesting a MOK so TPM setup
 cannot happen until the next boot. Use the installer instructions for
 pre-enrollment before first graphical boot on new NVIDIA hardware.
-The existing manual helper below remains the fallback. The guided utility
+The wizard checks exact DER membership using mokutil export, not just the test-key exit code. It displays a final close prompt. The manual helper below also checks pending firmware state and NVIDIA MOK membership. The guided utility
 detects only a unique LUKS2 sysroot; it refuses ambiguous or unsupported
 layouts. Enrollment does not guarantee boot-time unlock until tested.
 Existing TPM slots are never replaced automatically.
@@ -77,4 +77,4 @@ lsblk -o NAME,PATH,TYPE,FSTYPE,MOUNTPOINTS
 sudo kinoite-tpm-enroll /dev/EXAMPLE
 ```
 
-The helper verifies LUKS2, Secure Boot, existing TPM enrollment, user confirmation and passphrase before adding a TPM slot. It does not wipe an existing slot, change crypttab, or regenerate initramfs. Verify the installed system's crypttab/initramfs supports TPM unlocking and test a reboot with the passphrase available. A PCR 7 binding checks Secure Boot policy, not all boot components; changes to policy or keys can require the passphrase. Maintain a separate backup; don't remove recovery access.
+The helper verifies LUKS2, Secure Boot, existing TPM enrollment, a recovery password slot and user confirmation; systemd-cryptenroll authenticates the existing passphrase once before adding a TPM slot. It does not wipe an existing slot, change crypttab, or regenerate initramfs. Verify the installed system's crypttab/initramfs supports TPM unlocking and test a reboot with the passphrase available. A PCR 7 binding checks Secure Boot policy, not all boot components; changes to policy or keys can require the passphrase. Maintain a separate backup; don't remove recovery access.

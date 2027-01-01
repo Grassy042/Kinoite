@@ -29,12 +29,24 @@ class SecuritySetup(unittest.TestCase):
         s = s.replace('[[ -b "$device" ]]', '[[ -e "$device" ]]')
         s = s.replace("/dev/tpmrm[0-9]* /dev/tpm[0-9]*", str(self.root / "tpmrm[0-9]*"))
         s = s.replace("/usr/bin/kinoite-tpm-enroll", str(self.root / "kinoite-tpm-enroll"))
+        s = s.replace("/usr/libexec/kinoite/check-mok", str(self.root / "check-mok"))
+        for helper in ("check-mok", "check-mok-pending"):
+            src = ROOT / "files/system/usr/libexec/kinoite" / helper
+            dest = self.root / helper
+            dest.write_text(src.read_text().replace("/sys/firmware/efi/efivars", str(self.root / "efi")))
+            dest.chmod(0o755)
         self.script = self.root / "setup.sh"
         self.script.write_text(s)
         mocks = {
             "mokutil": '''case "$1" in
 --sb-state) echo "SecureBoot ${SB:-enabled}";;
---test-key) [[ "${ENROLLED:-no}" == yes ]];;
+--test-key)
+  case "${ENROLLED:-no}" in
+    yes) echo "$2 is already enrolled";;
+    no) echo "$2 is not enrolled"; exit "${NEGATIVE_STATUS:-0}";;
+    weird) echo "unexpected";;
+  esac;;
+--export) if [[ "${EXPORT_MATCH:-yes}" == yes ]]; then cp "$MOCK/cert" MOK-0001.der; else echo wrong > MOK-0001.der; fi;;
 --import) echo import >>"$LOG";;
 --list-new|--list-delete) :;;
 *) exit 1;;
@@ -63,24 +75,27 @@ exit 0''',
             p.write_text("#!/bin/bash\n" + body + "\n")
             p.chmod(0o755)
 
-    def run_setup(self, text="", **env):
+    def run_setup(self, text="", expected=0, **env):
         self.log = self.root / "actions"
         self.log.unlink(missing_ok=True)
         e = dict(os.environ, PATH=f"{self.root}:{os.environ['PATH']}",
                  MOCK=str(self.root), LOG=str(self.log), **env)
         p = subprocess.run(["bash", str(self.script)], env=e, text=True,
                            input=text, capture_output=True)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
         return self.log.read_text() if self.log.exists() else ""
 
     def test_neutral_root(self):
         self.assertEqual(self.run_setup(), f"enroll {self.root}/luks\n")
 
     def test_nvidia_enrollment_then_reboot(self):
-        (self.root / "cert").touch()
+        (self.root / "cert").write_text("mock certificate")
         self.assertEqual(self.run_setup(), "")
         self.assertEqual(self.run_setup("ENROLL\n"), "import\n")
         self.assertEqual(self.run_setup(ENROLLED="yes"), f"enroll {self.root}/luks\n")
+        self.assertEqual(self.run_setup("ENROLL\n", NEGATIVE_STATUS="1"), "import\n")
+        self.assertEqual(self.run_setup(expected=1, ENROLLED="weird"), "")
+        self.assertEqual(self.run_setup(expected=1, ENROLLED="yes", EXPORT_MATCH="no"), "")
 
     def test_pending_and_existing_slot(self):
         (self.root / "efi/MokNew-guid").touch()

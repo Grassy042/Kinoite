@@ -1,5 +1,10 @@
 # Personal Kinoite
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="files/system/usr/share/kinoite/branding/kinoite-wordmark-white.svg">
+  <img alt="Fedora Kinoite" src="files/system/usr/share/kinoite/branding/kinoite-wordmark.svg" width="320">
+</picture>
+
 A personal Fedora KDE Atomic desktop image, managed declaratively with BlueBuild, bootc and GitHub Actions. The base is the Fedora Atomic Desktops SIG's KDE Remix preview (Fedora 45), **not** Aurora, Bazzite or Universal Blue. Its upstream status is preview, so test it and monitor Fedora's migration to official bootable desktop containers. Keep native KDE Discover and Konsole.
 
 This is an unofficial modified Fedora-based image, not endorsed by Red Hat or the Fedora Project. Fedora and Fedora Remix are trademarks of Red Hat, Inc. The development desktop tests user-supplied Kinoite branding; see [branding and trademark caveats](docs/BRANDING.md) before public release.
@@ -15,18 +20,18 @@ See [Actions](https://github.com/Grassy042/Kinoite/actions). Neither image shoul
 
 ## Configuration
 
-Build 6 adds a Security Setup launcher and a verified, versioned local ISO generator; see the installation guide. Both image variants are still pre-release.
+Build 6.1 improves fresh installs: verified NVIDIA MOK requests, guarded default Btrfs root migration, Flatpak state creation, and revised boot/login splash branding. See the installation guide. Both image variants are still pre-release.
 
 The main recipe in `recipes/recipe.yml` imports modules for desktop, repositories/codecs, terminal, gaming, virtualization, recovery, audio, hardware, security and Flatpaks. Native Steam, Virt-Manager, EasyEffects, G502 Hub and system dependencies are built into the image. Everyday apps including Brave, Discord, Surfshark, Waywallen, Vorta and ProtonPlus are declared by the Flatpak module and downloaded after deployment.
 
-The pinned G502 Hub release is installed with upstream device permission rules. Its optional game LIGHTSYNC DLL bridge is not built yet. No per-host secrets or user settings are committed. The default Flatpak module is patched to notify only for missing app IDs (plain application IDs only). Plymouth uses Fedora's packaged BGRT theme (manufacturer firmware logo, spinner fallback); the initramfs includes Plymouth and TPM support. Firmware and installer branding are separate.
+The pinned G502 Hub release is installed with upstream device permission rules. Its optional game LIGHTSYNC DLL bridge is not built yet. No per-host secrets or user settings are committed. The default Flatpak module is patched to notify only for missing app IDs (plain application IDs only). Plymouth uses a clone of Fedora's packaged BGRT theme (manufacturer firmware logo, stock spinner, white Kinoite wordmark); the initramfs includes Plymouth and TPM support. Firmware and installer branding are separate.
 
 ## Installation and operation
 
 - [Standalone offline ISO and VM tests](docs/INSTALLATION.md)
 - [Image signing, NVIDIA MOK, TPM and disk encryption](docs/SECURITY.md)
 - [Desktop, terminal, audio and Waywallen personalization](docs/PERSONALIZATION.md)
-- [Build 6 branding and Discover limitations](docs/BRANDING.md)
+- [Build 6.1 branding and Discover limitations](docs/BRANDING.md)
 - [Guarded Fedora 45 root mount migration](docs/FILESYSTEM.md)
 
 Verify any published image before use:

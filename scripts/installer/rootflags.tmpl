@@ -1,0 +1,6 @@
+<%page />
+append usr/share/anaconda/interactive-defaults.ks "%post --log=/root/kinoite-install-rootflags.log"
+append usr/share/anaconda/interactive-defaults.ks "if ! /usr/libexec/kinoite/fix-installed-rootflags; then"
+append usr/share/anaconda/interactive-defaults.ks "    echo 'Default root mount migration not applied; review docs/FILESYSTEM.md after reboot.'"
+append usr/share/anaconda/interactive-defaults.ks "fi"
+append usr/share/anaconda/interactive-defaults.ks "%end"

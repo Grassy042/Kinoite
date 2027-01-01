@@ -1,0 +1,112 @@
+#!/usr/bin/python3
+"""Installer-only fix for the default Fedora 45 Btrfs/OSTree layout.
+
+Never invoked on update or first boot. Unknown layouts fail closed to the
+existing documented runtime migration. Never directly edit a BLS entry.
+"""
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+from collections import Counter
+
+OLD = "rootflags=subvol=root"
+NEW = OLD + ",compress=zstd:1"
+
+
+def root_entry(text):
+    lines = text.splitlines(keepends=True)
+    roots = [(i, line.split("#", 1)[0].split()) for i, line in enumerate(lines)
+             if re.match(r"^\s*[^#\s]+\s+/\s+", line)]
+    if len(roots) != 1:
+        raise ValueError("Expected one root fstab entry")
+    index, fields = roots[0]
+    if len(fields) != 6 or fields[2] != "btrfs" or fields[4:] != ["0", "0"]:
+        raise ValueError("Not the default Btrfs root entry")
+    source, _, _, options, _, _ = fields
+    if not re.fullmatch(r"UUID=[a-fA-F0-9-]+", source):
+        raise ValueError("Root filesystem UUID is missing")
+    required = {"subvol=root", "compress=zstd:1"}
+    allowed = required | {"ro", "defaults", "x-systemd.device-timeout=0"}
+    if not required <= set(options.split(",")) <= allowed:
+        raise ValueError("Non-default root mount options")
+    return source, index, lines
+
+
+def bls_args(boot):
+    entries = list((boot / "loader/entries").glob("*.conf"))
+    if len(entries) != 1:
+        raise ValueError("Expected a single new BLS entry")
+    matches = re.findall(r"(?m)^options\s+(.+)$", entries[0].read_text())
+    if len(matches) != 1:
+        raise ValueError("No unique BLS options")
+    args = shlex.split(matches[0])
+    if len([a for a in args if a.startswith("ostree=")]) != 1:
+        raise ValueError("Expected OSTree boot arguments")
+    return args
+
+
+def verify_args(args, source):
+    roots = [a for a in args if a.startswith("root=")]
+    flags = [a for a in args if a.startswith("rootflags=")]
+    if len(roots) != 1 or roots[0].lower() != ("root=" + source).lower():
+        raise ValueError("BLS root UUID differs from fstab")
+    if len(flags) != 1 or flags[0] not in (OLD, NEW):
+        raise ValueError("Non-default BLS rootflags")
+    return flags[0]
+
+
+def main():
+    if os.geteuid() != 0 or Path("/run/ostree-booted").exists():
+        raise ValueError("Installer chroot only; use kinoite-migrate-rootflags on a booted system")
+    path = Path("/etc/fstab")
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected regular fstab")
+    text = path.read_text()
+    source, index, lines = root_entry(text)
+    # Anaconda's OSTree chroot may expose either the physical sysroot or
+    # the deployment subdirectory on that same Btrfs root subvolume.
+    mount = subprocess.check_output(
+        ["findmnt", "--target", "/", "--noheadings", "--output", "FSTYPE,UUID,FSROOT"],
+        text=True).strip().split()
+    if (len(mount) != 3 or mount[0] != "btrfs"
+            or ("UUID=" + mount[1]).lower() != source.lower()
+            or not (mount[2] == "/root" or mount[2].startswith("/root/ostree/"))):
+        raise ValueError("Installer mount cannot be verified as the intended Btrfs root")
+    boot = Path("/boot")
+    before = bls_args(boot)
+    old = verify_args(before, source)
+    if old == OLD:
+        subprocess.run(["ostree", "admin", "instutil", "set-kargs", "--merge",
+                        "--replace=" + NEW], check=True)
+    after = bls_args(boot)
+    if (verify_args(after, source) != NEW or
+            Counter(a for a in before if not a.startswith("rootflags=")) !=
+            Counter(a for a in after if not a.startswith("rootflags="))):
+        raise ValueError("Unable to verify rootflags and unchanged other boot arguments; fstab retained")
+    if path.read_text() != text:
+        raise ValueError("fstab changed unexpectedly")
+    backup = path.with_name("fstab.kinoite-installer-backup")
+    if backup.exists():
+        raise ValueError("Backup already exists")
+    subprocess.run(["cp", "--preserve=all", "--", str(path), str(backup)], check=True)
+    lines[index] = "# Kinoite: physical Btrfs root mounted by kernel root= and rootflags=\n# " + lines[index]
+    fd, tmp_name = tempfile.mkstemp(prefix=".fstab-kinoite-", dir=path.parent)
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        subprocess.run(["cp", "--preserve=all", "--", str(path), str(tmp)], check=True)
+        tmp.write_text("".join(lines))
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    print("Default rootflags migrated; fstab backup:", backup)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Installer rootflags fix skipped: {error}")

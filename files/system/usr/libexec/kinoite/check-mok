@@ -1,0 +1,29 @@
+#!/usr/bin/bash
+# 0 = exact certificate enrolled; 1 = not enrolled; 2 = indeterminate.
+set -euo pipefail
+export LC_ALL=C
+[[ $# == 1 && -s "$1" ]] || exit 2
+cert="$(realpath -e -- "$1")" || exit 2
+# mokutil returns 0 even when the certificate is NOT enrolled.
+status=0
+result="$(mokutil --test-key "$cert" 2>&1)" || status=$?
+case "$result" in
+    "$cert is not enrolled")
+        (( status == 0 || status == 1 )) && exit 1
+        exit 2 ;;
+    "$cert is already enrolled") (( status == 0 )) || exit 2 ;;
+    *) printf 'Unexpected mokutil result: %s\n' "$result" >&2; exit 2 ;;
+esac
+# Independently confirm the actual DER certificate, not just the message.
+tmp="$(mktemp -d)" || exit 2
+trap 'rm -rf -- "$tmp"' EXIT
+(cd "$tmp" && mokutil --export) || exit 2
+shopt -s nullglob
+for enrolled in "$tmp"/MOK-*.der; do
+    if cmp -s -- "$cert" "$enrolled"; then
+        echo "Exact NVIDIA MOK certificate is enrolled."
+        exit 0
+    fi
+done
+echo "mokutil reported enrollment but the exact certificate was not exported." >&2
+exit 2

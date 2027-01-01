@@ -21,6 +21,7 @@ modules:
       - personalization.sh
       - patch-flatpak-notifications.sh
       - plymouth.sh
+      - splash-branding.sh
       - branding.sh
       - validate-security-setup.sh
   - type: script

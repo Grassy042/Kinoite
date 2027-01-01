@@ -37,6 +37,7 @@ class BrandingTest(unittest.TestCase):
         self.assertIn('PRETTY_NAME="Fedora Kinoite 45"\n', result)
         self.assertIn('VARIANT="Custom Remix"\n', result)
         self.assertIn("LOGO=kinoite-remix\n", result)
+        self.assertIn("DEFAULT_HOSTNAME=fedora-kinoite\n", result)
         for key in ("ID", "ID_LIKE", "VERSION", "VERSION_ID", "VERSION_CODENAME", "VARIANT_ID",
                     "PLATFORM_ID", "BUILD_ID", "IMAGE_ID", "IMAGE_VERSION", "CPE_NAME"):
             before = next(line for line in SAMPLE.splitlines() if line.startswith(key + "="))

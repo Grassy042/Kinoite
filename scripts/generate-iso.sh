@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the Fedora build PC, not the target installer. Does not touch disks.
+# Run on the Fedora build PC, not the target. No target disk access.
 set -euo pipefail
 export LC_ALL=C
 variant="${1:-}"
@@ -8,41 +8,41 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 key="$root/cosign.pub"
 out="$(realpath -m "${2:-$root/output}")"
 [[ -s "$key" ]] || { echo "Repository's trusted cosign.pub is missing" >&2; exit 1; }
-for c in bluebuild cosign skopeo sha256sum; do command -v "$c" >/dev/null; done
-cli="$(command -v bluebuild)"
-help="$("$cli" generate-iso --help)"
-grep -Fq -- '--variant' <<<"$help" || { echo "This BlueBuild CLI lacks --variant; upgrade before proceeding." >&2; exit 1; }
-if [[ "$variant" == standard ]]; then
-    repo=ghcr.io/grassy042/kinoite-testing
-else
-    command -v podman >/dev/null
-    command -v openssl >/dev/null
-    repo=ghcr.io/grassy042/kinoite-nvidia-testing
+missing=()
+for cmd in cosign skopeo podman openssl sha256sum sudo; do
+    command -v "$cmd" >/dev/null || missing+=("$cmd")
+done
+if (( ${#missing[@]} )); then
+    printf 'Missing required tools: %s\n' "${missing[*]}" >&2
+    echo "See docs/INSTALLATION.md; for Cosign use the official Sigstore release." >&2
+    exit 1
 fi
-ref="$repo:br-development-45"
+arch="$(uname -m)"
+[[ "$arch" == x86_64 ]] || { echo "This ISO helper requires an x86_64 build host." >&2; exit 1; }
+image=kinoite-testing
+[[ "$variant" == standard ]] || image=kinoite-nvidia-testing
+registry=ghcr.io/grassy042
+repo="$registry/$image"
+tag=br-development-45
+ref="$repo:$tag"
+echo "[1/5] Resolve and verify signed source image: $ref"
 digest="$(skopeo inspect --format '{{.Digest}}' "docker://$ref")"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-# Verify the resolved immutable digest, not just a mutable tag.
 cosign verify --key "$key" "$repo@$digest"
 version="$(skopeo inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "docker://$repo@$digest")"
 [[ "$version" =~ ^45\.[0-9]{8}\.[0-9]{6}$ ]] || { echo "Unexpected image version: $version" >&2; exit 1; }
 mkdir -p "$out"
 name="kinoite-$variant-$version.iso"
 final="$out/$name"
-[[ ! -e "$final" && ! -e "$final.sha256" && ! -e "$final.image" ]] || { echo "Output already exists: $final" >&2; exit 1; }
+for suffix in '' .sha256 .image .nvidia-mok.der .mok-password; do
+    [[ ! -e "$final$suffix" ]] || { echo "Output already exists: $final$suffix" >&2; exit 1; }
+done
 work="$(mktemp -d "$out/.build-$variant-XXXXXX")"
-trap 'echo "If unsuccessful, partial files remain quarantined in: $work"' EXIT
-# BlueBuild's installer uses the image tag as its installed update target.
-# Keep this development tag unchanged. Recheck the digest after generation.
-# The resulting deployment digest and signature policy MUST be checked in VM.
-[[ "$(skopeo inspect --format '{{.Digest}}' "docker://$ref")" == "$digest" ]]
-(cd "$work"; sudo -- "$cli" generate-iso --variant kinoite --iso-name "$name" image "$ref")
-[[ -s "$work/$name" ]] || { echo "Expected ISO not generated" >&2; exit 1; }
-[[ "$(skopeo inspect --format '{{.Digest}}' "docker://$ref")" == "$digest" ]] || {
-    echo "Tag moved during ISO creation; do not use this ISO. Retry after builds finish." >&2; exit 1;
-}
-# Export only the already-published public certificate from the verified
-# NVIDIA image. The signing private key is neither available nor needed.
+trap 'echo "If unsuccessful, partial files remain quarantined in: $work" >&2' EXIT
+cp "$root/scripts/installer/rootflags.tmpl" "$work/rootflags.tmpl"
+key_url=
+password=
+echo "[2/5] Prepare installer certificate and verify source digest"
 if [[ "$variant" == nvidia ]]; then
     sudo podman pull "$repo@$digest"
     cid="$(sudo podman create --pull=never "$repo@$digest" /bin/true)"
@@ -52,12 +52,55 @@ if [[ "$variant" == nvidia ]]; then
     sudo podman rm "$cid"
     sudo chmod 0644 "$work/nvidia-mok.der"
     openssl x509 -inform DER -in "$work/nvidia-mok.der" -noout -subject -fingerprint -sha256
-    [[ ! -e "$out/$name.nvidia-mok.der" ]]
-    cp "$work/nvidia-mok.der" "$out/$name.nvidia-mok.der"
+    # Optional independent local trust anchor; never read the private key.
+    original="$HOME/.local/share/kinoite-mok/MOK.der"
+    if [[ -f "$original" ]]; then
+        cmp -s "$original" "$work/nvidia-mok.der" || { echo "Original NVIDIA MOK certificate mismatch!" >&2; exit 1; }
+    else
+        echo "Compare the displayed fingerprint with your independently trusted MOK.der before accepting enrollment."
+    fi
+    key_url=file:///build-container-installer/build/nvidia-mok.der
+    # A temporary installer-only MOK confirmation code, NOT a secret or disk password.
+    password="$(openssl rand -hex 6)"
+    [[ "$password" =~ ^[a-f0-9]{12}$ ]]
+    (umask 077; printf '%s\n' "$password" > "$work/mok-password.txt")
+fi
+# Same underlying installer as BlueBuild; explicit inputs avoid its default UBlue key.
+builder=ghcr.io/jasonn3/build-container-installer
+builder_tag=v1.5.0
+builder_digest="$(skopeo inspect --format '{{.Digest}}' "docker://$builder:$builder_tag")"
+[[ "$builder_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+builder_ref="$builder@$builder_digest"
+[[ "$(skopeo inspect --format '{{.Digest}}' "docker://$ref")" == "$digest" ]]
+echo "[3/5] Build Kinoite ISO using $builder_ref (this can take a while)"
+sudo podman run --rm --privileged --platform linux/amd64 \
+    -v "$work:/build-container-installer/build:Z" \
+    -v kinoite-iso-dnf-cache:/cache/dnf:Z \
+    "$builder_ref" \
+    "IMAGE_REPO=$registry" "IMAGE_NAME=$image" "IMAGE_TAG=$tag" \
+    "IMAGE_SRC=docker://$repo@$digest" IMAGE_SIGNED=true VERSION=45 VARIANT=Kinoite \
+    "ISO_NAME=build/$name" DNF_CACHE=/cache/dnf \
+    ADDITIONAL_TEMPLATES=/build-container-installer/build/rootflags.tmpl \
+    "SECURE_BOOT_KEY_URL=$key_url" "ENROLLMENT_PASSWORD=$password"
+echo "[4/5] Verify output and source tag before publication"
+[[ -s "$work/$name" ]] || { echo "Expected ISO not generated" >&2; exit 1; }
+[[ "$(skopeo inspect --format '{{.Digest}}' "docker://$ref")" == "$digest" ]] || {
+    echo "Tag moved during ISO creation; do not use this ISO. Retry when builds finish." >&2; exit 1;
+}
+if [[ "$variant" == nvidia ]]; then
+    cp --no-clobber "$work/nvidia-mok.der" "$final.nvidia-mok.der"
+    (umask 077; cp --no-clobber "$work/mok-password.txt" "$final.mok-password")
 fi
 mv -n "$work/$name" "$final"
 [[ ! -e "$work/$name" ]] || { echo "Output collision; not overwritten" >&2; exit 1; }
 (cd "$out"; sha256sum "$name" > "$name.sha256")
-printf 'reference=%s\ndigest=%s\nversion=%s\n' "$ref" "$digest" "$version" > "$final.image"
+printf 'reference=%s\ndigest=%s\nversion=%s\nbuilder=%s\n' "$ref" "$digest" "$version" "$builder_ref" > "$final.image"
+rm -f "$work/mok-password.txt" "$work/nvidia-mok.der" "$work/rootflags.tmpl" "$work/$name-CHECKSUM"
+rmdir "$work" || true
 trap - EXIT
-echo "Created $final; verify its checksum, then VM-test the installed version, digest and signed update policy."
+echo "[5/5] Created $final"
+echo "Verify its checksum; VM-test the installed digest and signed update policy."
+if [[ "$variant" == nvidia ]]; then
+    echo "On first installed boot, enroll ONLY the verified project MOK using the temporary code in $final.mok-password."
+    echo "If no prompt appears, use Kinoite Security Setup. Complete MOK enrollment before enabling TPM unlock."
+fi

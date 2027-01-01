@@ -17,10 +17,11 @@ for kver in "${kernels[@]}"; do
     grep -Ex '[[:space:]]*tpm2-tss[[:space:]]*' <<<"$modules"
     grep -Ex '[[:space:]]*plymouth[[:space:]]*' <<<"$modules"
     inventory="$(lsinitrd "/usr/lib/modules/$kver/initramfs.img")"
-    grep -F 'usr/share/plymouth/themes/bgrt/bgrt.plymouth' <<<"$inventory"
+    grep -F 'usr/share/plymouth/themes/kinoite-bgrt/kinoite-bgrt.plymouth' <<<"$inventory"
+    grep -F 'usr/share/plymouth/themes/kinoite-bgrt/watermark.png' <<<"$inventory"
     # Check the stock spinner artwork and rendering plugin after every rebuild,
     # including the NVIDIA recipe's post-kmod initramfs.
-    grep -E 'usr/share/plymouth/themes/spinner/[^[:space:]]+\.png([[:space:]]|$)' <<<"$inventory" >/dev/null
+    grep -E 'usr/share/plymouth/themes/kinoite-bgrt/[^[:space:]]+\.png([[:space:]]|$)' <<<"$inventory" >/dev/null
     grep -E 'plymouth/two-step\.so([[:space:]]|$)' <<<"$inventory"
-    test "$(plymouth-set-default-theme)" = bgrt
+    test "$(plymouth-set-default-theme)" = kinoite-bgrt
 done
