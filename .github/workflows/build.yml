@@ -34,11 +34,18 @@ jobs:
           # !! Add your recipes here
           - recipe.yml
     steps:
+      - name: Checkout development image source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Stamp numeric image version for Discover
+        run: bash scripts/stamp-image-version.sh
       # the build is fully handled by the reusable github action
       - name: Build Custom Image
         uses: blue-build/github-action@v1.15
         with:
           recipe: ${{ matrix.recipe }}
+          skip_checkout: true
           cosign_private_key: ${{ secrets.SIGNING_SECRET }}
           registry_token: ${{ github.token }}
           pr_event_number: ${{ github.event.number }}
@@ -69,6 +76,12 @@ jobs:
             echo "::error::Set both NVIDIA MOK repository secrets first; see docs/SECURITY.md."
             exit 1
           fi
+      - name: Checkout development image source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Stamp numeric image version for Discover
+        run: bash scripts/stamp-image-version.sh
       - name: Build NVIDIA image
         uses: blue-build/github-action@v1.15
         env:
@@ -76,6 +89,7 @@ jobs:
           NVIDIA_MOK_CERT_B64: ${{ secrets.NVIDIA_MOK_CERT_B64 }}
         with:
           recipe: recipe-nvidia.yml
+          skip_checkout: true
           cosign_private_key: ${{ secrets.SIGNING_SECRET }}
           registry_token: ${{ github.token }}
           pr_event_number: ${{ github.event.number }}

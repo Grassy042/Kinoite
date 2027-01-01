@@ -5,7 +5,7 @@ set -euo pipefail
 install -d /usr/lib/dracut/dracut.conf.d
 cat >/usr/lib/dracut/dracut.conf.d/49-kinoite-tpm2.conf <<'EOF'
 hostonly=no
-add_dracutmodules+=" tpm2-tss crypt "
+add_dracutmodules+=" tpm2-tss crypt plymouth "
 EOF
 export DRACUT_NO_XATTR=1
 mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
@@ -13,5 +13,7 @@ mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n'
 for kver in "${kernels[@]}"; do
     [[ -d "/usr/lib/modules/$kver" ]]
     dracut --force --no-hostonly --kver "$kver" "/usr/lib/modules/$kver/initramfs.img"
-    lsinitrd -m "/usr/lib/modules/$kver/initramfs.img" | grep -E '^[[:space:]]*tpm2-tss[[:space:]]*$'
+    modules="$(lsinitrd -m "/usr/lib/modules/$kver/initramfs.img")"
+    grep -Ex '[[:space:]]*tpm2-tss[[:space:]]*' <<<"$modules"
+    grep -Ex '[[:space:]]*plymouth[[:space:]]*' <<<"$modules"
 done

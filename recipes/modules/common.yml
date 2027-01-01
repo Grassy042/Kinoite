@@ -18,6 +18,8 @@ modules:
   - type: script
     scripts:
       - configure-image.sh
+      - patch-flatpak-notifications.sh
+      - plymouth.sh
   - type: script
     scripts:
       - initramfs.sh

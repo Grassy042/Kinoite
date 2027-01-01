@@ -11,4 +11,9 @@ install:
     - fwupd
     - bootc
     - rpm-ostree
+    # Discover uses skopeo to inspect OCI image version labels.
+    - skopeo
+    - plymouth
+    - plymouth-scripts
+    - plymouth-theme-spinner
 # Leave native Plasma applications intact. No Bazaar or graphical RPM installer.

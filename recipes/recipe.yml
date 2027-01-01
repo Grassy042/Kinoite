@@ -5,6 +5,10 @@ description: Personal Fedora KDE Atomic desktop - development image.
 # Fedora Atomic Desktops SIG's upstream KDE Remix preview, not a UBlue image.
 base-image: quay.io/fedora-remix-atomic-desktops-preview/kde
 image-version: 45
+# CI replaces these with the UTC build version so Discover can compare versions.
+labels:
+  org.opencontainers.image.version: "45.20270101.0"
+  version: "45.20270101.0"
 modules:
   - from-file: modules/common.yml
   - type: signing

@@ -9,6 +9,9 @@ mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n'
 kver="${kernels[0]}"
 # Match the exact kernel embedded in the image, not the CI host's kernel.
 dnf5 -y install "kernel-devel-${kver}" akmods akmod-nvidia-open xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver
+# Never silently move to a kernel other than the kernel chosen by the base.
+mapfile -t installed_kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
+[[ ${#installed_kernels[@]} -eq 1 && "${installed_kernels[0]}" == "$kver" ]] || { echo "Kernel changed while installing NVIDIA build dependencies" >&2; exit 1; }
 private=/etc/pki/akmods/private/private_key.priv
 cert=/etc/pki/akmods/certs/public_key.der
 install -d -o root -g akmods -m0750 /etc/pki/akmods/private
@@ -26,14 +29,18 @@ cert_hash="$(openssl x509 -in "$cert" -inform DER -pubkey -noout | openssl pkey 
 [[ "$key_hash" == "$cert_hash" ]] || { echo "MOK key/certificate mismatch" >&2; exit 1; }
 subject="$(openssl x509 -in "$cert" -inform DER -noout -subject -nameopt RFC2253)"
 [[ "$subject" == 'subject=CN=Kinoite local NVIDIA MOK' ]] || { echo "Unexpected MOK certificate subject" >&2; exit 1; }
+openssl x509 -in "$cert" -inform DER -checkend 0 -noout
 akmods --force --rebuild --kernels "$kver"
 depmod -a "$kver"
-for driver in nvidia nvidia_modeset nvidia_drm nvidia_uvm; do
+drivers=(nvidia nvidia_modeset nvidia_drm nvidia_uvm)
+if modinfo -k "$kver" nvidia_peermem >/dev/null 2>&1; then drivers+=(nvidia_peermem); fi
+for driver in "${drivers[@]}"; do
     [[ "$(modinfo -k "$kver" -F signer "$driver")" == 'Kinoite local NVIDIA MOK' ]] || { echo "Unexpected module signer: $driver" >&2; exit 1; }
     [[ "$(modinfo -k "$kver" -F vermagic "$driver" | cut -d' ' -f1)" == "$kver" ]] || { echo "Kernel mismatch: $driver" >&2; exit 1; }
 done
 # Remove the secret before any subsequent image layer is created.
 rm -f "$private"
+test ! -e "$private"
 # Public certificate is safe to retain and must be enrolled separately on each machine.
 install -D -m0644 "$cert" /usr/share/kinoite/keys/nvidia-mok.der
 # No driver build on the deployed host. All future modules must be in the image.
