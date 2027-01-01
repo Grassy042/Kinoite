@@ -37,6 +37,7 @@ fi
 private=/etc/pki/akmods/private/private_key.priv
 cert=/etc/pki/akmods/certs/public_key.der
 hooks=()
+build_dir=
 restore_hooks() {
     local hook rc=0
     for hook in "${hooks[@]}"; do
@@ -50,6 +51,22 @@ restore_hooks() {
 cleanup() {
     local rc=$?
     rm -f "$private"
+    if (( rc != 0 )); then
+        echo "NVIDIA build failure diagnostics for $kver:"
+        rpm -qa 'kmod-nvidia*' 'akmod-nvidia*' 'kernel-core*' || true
+        ls -ld /lib/modules "/usr/lib/modules/$kver" "/usr/lib/modules/$kver/modules.dep.bin" || true
+        find "/usr/lib/modules/$kver" -type f -name 'nvidia*.ko*' -print || true
+        if [[ -n "$build_dir" && -d "$build_dir" ]]; then
+            find "$build_dir" -maxdepth 1 -type f -printf '%f (%s bytes)\n' || true
+            # Emit a bounded set of compiler/RPM diagnostics, not raw logs,
+            # environment values, certificates, or signing key material.
+            if [[ -f "$build_dir/akmodsbuild.log" ]]; then
+                grep -E '(^Wrote:|^error:|^ERROR:|fatal error:|[[:space:]]error:|^make(\[[0-9]+\])?:.*Error|^RPM build errors:|Bad exit status)' \
+                    "$build_dir/akmodsbuild.log" | tail -n 80 || true
+            fi
+        fi
+    fi
+    if [[ -n "$build_dir" ]]; then rm -rf -- "$build_dir"; fi
     rm -rf /var/cache/akmods/*
     restore_hooks || rc=1
     return "$rc"
@@ -111,19 +128,89 @@ cert_hash="$(openssl x509 -in "$cert" -inform DER -pubkey -noout | openssl pkey 
 subject="$(openssl x509 -in "$cert" -inform DER -noout -subject -nameopt RFC2253)"
 [[ "$subject" == 'subject=CN=Kinoite local NVIDIA MOK' ]] || { echo "Unexpected MOK certificate subject" >&2; exit 1; }
 openssl x509 -in "$cert" -inform DER -checkend 0 -noout
-# akmods runs akmodsbuild as the unprivileged akmods account, unlike the
-# legacy OSTree %post. The wrapper delegates this explicit invocation.
+# Separate compilation from installation so a successful build cannot hide
+# an empty/misplaced RPM payload or a skipped RPM transaction in bootc.
 [[ "$(runuser -u akmods -- rpm --eval '%{?_with_kmod_nvidia_open}')" == 1 ]]
 runuser -u akmods -- test -r "$private"
-akmods --force --rebuild --kernels "$kver" --akmod nvidia
-restore_hooks
-depmod -a "$kver"
-[[ "$(modinfo -k "$kver" -F license nvidia)" == 'Dual MIT/GPL' ]] || { echo "NVIDIA module is not the open kernel variant" >&2; exit 1; }
+srpm="$(readlink -f /usr/src/akmods/nvidia-kmod.latest)"
+[[ -f "$srpm" && "$srpm" == /usr/src/akmods/*.src.rpm ]]
+[[ "$(rpm -qf --qf '%{NAME}' "$srpm")" == akmod-nvidia ]]
+arch="$(rpm --eval '%{_arch}')"
+expected_pkg="kmod-nvidia-$kver"
+driver_version="$(rpm -q --qf '%{VERSION}' akmod-nvidia)"
+[[ "$driver_version" == "$(rpm -q --qf '%{VERSION}' xorg-x11-drv-nvidia)" ]]
+if rpm -q --quiet "$expected_pkg"; then
+    echo "Unexpected preinstalled $expected_pkg before the explicit build" >&2
+    exit 1
+fi
+build_dir="$(mktemp -d /tmp/kinoite-nvidia.XXXXXX)"
+chown akmods:akmods "$build_dir"
+echo "Building NVIDIA $driver_version for exact kernel $kver using akmodsbuild"
+runuser -u akmods -- akmodsbuild --kernels "$kver" --target "$arch" \
+    --outputdir "$build_dir" --logfile "$build_dir/akmodsbuild.log" "$srpm"
+# Only accept the single kernel-specific, architecture-matched, locally built RPM.
+# Never choose a repository kmod or a debug/source RPM instead.
+shopt -s nullglob
+kmod_rpms=()
+for candidate in "$build_dir"/*.rpm; do
+    name="$(rpm -qp --qf '%{NAME}' "$candidate")"
+    printf 'Built RPM: %s\n' "$(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}' "$candidate")"
+    if [[ "$name" == "$expected_pkg" ]]; then
+        [[ "$(rpm -qp --qf '%{ARCH}' "$candidate")" == "$arch" ]]
+        [[ "$(rpm -qp --qf '%{VERSION}' "$candidate")" == "$driver_version" ]]
+        kmod_rpms+=("$candidate")
+    fi
+done
+[[ ${#kmod_rpms[@]} -eq 1 ]] || { echo "Expected exactly one compiled $expected_pkg RPM" >&2; exit 1; }
+kmod_rpm="${kmod_rpms[0]}"
+# Check the RPM's actual module paths before installation. Kernel names are
+# compared literally rather than using a regex with unescaped version dots.
+payload="$(rpm -qpl "$kmod_rpm")"
+declare -A module_paths=()
+while IFS= read -r path; do
+    [[ "$path" == /usr/lib/modules/"$kver"/* || "$path" == /lib/modules/"$kver"/* ]] || continue
+    base="${path##*/}"
+    [[ "$base" == *.ko || "$base" == *.ko.xz || "$base" == *.ko.zst || "$base" == *.ko.gz ]] || continue
+    driver="${base%%.ko*}"
+    driver="${driver//-/_}"
+    case "$driver" in
+        nvidia|nvidia_modeset|nvidia_drm|nvidia_uvm|nvidia_peermem)
+            [[ ! -v "module_paths[$driver]" ]] || { echo "Duplicate module payload: $driver" >&2; exit 1; }
+            module_paths["$driver"]="$path"
+            printf 'RPM module payload: %s\n' "$path"
+            ;;
+    esac
+done <<<"$payload"
 drivers=(nvidia nvidia_modeset nvidia_drm nvidia_uvm)
-if modinfo -k "$kver" nvidia_peermem >/dev/null 2>&1; then drivers+=(nvidia_peermem); fi
+if [[ -v 'module_paths[nvidia_peermem]' ]]; then drivers+=(nvidia_peermem); fi
 for driver in "${drivers[@]}"; do
-    [[ "$(modinfo -k "$kver" -F signer "$driver")" == 'Kinoite local NVIDIA MOK' ]] || { echo "Unexpected module signer: $driver" >&2; exit 1; }
-    [[ "$(modinfo -k "$kver" -F vermagic "$driver" | cut -d' ' -f1)" == "$kver" ]] || { echo "Kernel mismatch: $driver" >&2; exit 1; }
+    [[ -v "module_paths[$driver]" ]] || { echo "Compiled RPM missing $driver for $kver" >&2; exit 1; }
+done
+# The generated RPM is local (not a repository download); repository RPM GPG
+# checks remain enabled. The modules' actual detached signatures are verified
+# in the separate, secret-free validation module after initramfs generation.
+expected_nevra="$(rpm -qp --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}' "$kmod_rpm")"
+dnf5 "${driver_repo[@]}" --exclude=akmods -y install "$kmod_rpm"
+[[ "$(rpm -q --qf '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}' "$expected_pkg")" == "$expected_nevra" ]] || { echo "Built RPM not installed: $expected_nevra" >&2; exit 1; }
+echo "Installed exact local kmod RPM: $expected_nevra"
+restore_hooks
+mapfile -t installed_kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
+[[ ${#installed_kernels[@]} -eq 1 && "${installed_kernels[0]}" == "$kver" ]]
+# First check the actual installed files, independently of libkmod's index.
+for driver in "${drivers[@]}"; do
+    path="${module_paths[$driver]}"
+    [[ -f "$path" ]] || { echo "Installed RPM missing file $path" >&2; exit 1; }
+    [[ "$(realpath "$path")" == /usr/lib/modules/"$kver"/* ]] || { echo "Unexpected module location: $path" >&2; exit 1; }
+    [[ "$(modinfo -F signer "$path")" == 'Kinoite local NVIDIA MOK' ]] || { echo "Unexpected module signer: $driver" >&2; exit 1; }
+    [[ "$(modinfo -F vermagic "$path" | cut -d' ' -f1)" == "$kver" ]] || { echo "Kernel mismatch: $driver" >&2; exit 1; }
+done
+[[ "$(modinfo -F license "${module_paths[nvidia]}")" == 'Dual MIT/GPL' ]] || { echo "NVIDIA module is not the open kernel variant" >&2; exit 1; }
+# Verify the normal module lookup after rebuilding the dependency index, too.
+depmod -a "$kver"
+for driver in "${drivers[@]}"; do
+    indexed="$(modinfo -k "$kver" -n "$driver")" || { echo "Module exists but libkmod index lookup failed: $driver" >&2; exit 1; }
+    [[ "$(realpath "$indexed")" == "$(realpath "${module_paths[$driver]}")" ]] || { echo "Module index resolves an unexpected file: $driver" >&2; exit 1; }
+    printf 'Verified installed and indexed: %s\n' "$indexed"
 done
 # Remove the secret before any subsequent image layer is created.
 rm -f "$private"

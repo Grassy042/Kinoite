@@ -21,6 +21,8 @@ done
 mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
 [[ ${#kernels[@]} -eq 1 ]]
 kver="${kernels[0]}"
+rpm -q "kmod-nvidia-$kver"
+[[ "$(rpm -q --qf '%{VERSION}' "kmod-nvidia-$kver")" == "$(rpm -q --qf '%{VERSION}' xorg-x11-drv-nvidia)" ]]
 [[ "$(modinfo -k "$kver" -F license nvidia)" == 'Dual MIT/GPL' ]]
 drivers=(nvidia nvidia_modeset nvidia_drm nvidia_uvm)
 if modinfo -k "$kver" nvidia_peermem >/dev/null 2>&1; then drivers+=(nvidia_peermem); fi
