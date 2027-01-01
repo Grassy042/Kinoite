@@ -16,8 +16,7 @@
             "preferred://filemanager",
             "applications:com.brave.Browser.desktop",
             "applications:steam.desktop",
-            "applications:com.discordapp.Discord.desktop",
-            "applications:org.mozilla.firefox.desktop"
+            "applications:com.discordapp.Discord.desktop"
         ]);
 
         for (const launcher of panel.widgets("org.kde.plasma.kickoff")) {

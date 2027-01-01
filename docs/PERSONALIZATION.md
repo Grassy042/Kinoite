@@ -46,10 +46,9 @@ Fedora wallpaper behavior; no local wallpaper or lock screen path is copied.
 
 The default Fedora Plasma layout is extended by a build-time script, not by
 copying a saved appletsrc. It retains upstream widgets and sets a bottom
-floating 46px panel with Dolphin, Brave, native Steam, Discord and Firefox
+floating 46px panel with Dolphin, Brave, native Steam and Discord
 pinned without activity restrictions. Flatpaks may only resolve their icons
-after online installation. Firefox is included in the default Flatpak list
-to match its pinned desktop ID. Existing layouts are not reset by OS updates.
+after online installation. Existing layouts are not reset by OS updates.
 Tray hidden-item preferences are left to the user rather than writing into a
 dynamically allocated tray containment.
 

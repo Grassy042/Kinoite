@@ -25,8 +25,7 @@ assert.deepEqual(recorded["org.kde.plasma.icontasks/General/launchers"], [
     "preferred://filemanager",
     "applications:com.brave.Browser.desktop",
     "applications:steam.desktop",
-    "applications:com.discordapp.Discord.desktop",
-    "applications:org.mozilla.firefox.desktop"
+    "applications:com.discordapp.Discord.desktop"
 ]);
 assert.equal(recorded["org.kde.plasma.kickoff/General/icon"], "start-here");
 assert.deepEqual(recorded["org.kde.plasma.kickoff/General/systemFavorites"], ["suspend", "hibernate", "reboot", "shutdown"]);

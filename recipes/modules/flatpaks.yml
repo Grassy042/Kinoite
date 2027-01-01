@@ -6,7 +6,6 @@ configurations:
     notify: true
     install:
       - com.brave.Browser
-      - org.mozilla.firefox
       - com.discordapp.Discord
       - com.surfshark.Surfshark
       - org.waywallen.waywallen
