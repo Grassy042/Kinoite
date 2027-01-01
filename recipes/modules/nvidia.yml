@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+modules:
+  - type: script
+    secrets:
+      - type: env
+        name: NVIDIA_MOK_PRIVATE_KEY
+        mount:
+          type: file
+          destination: /run/secrets/nvidia-mok-private-key
+      - type: env
+        name: NVIDIA_MOK_CERT_B64
+        mount:
+          type: env
+          name: NVIDIA_MOK_CERT_B64
+    scripts:
+      - nvidia.sh
+  - type: script
+    scripts:
+      - initramfs.sh

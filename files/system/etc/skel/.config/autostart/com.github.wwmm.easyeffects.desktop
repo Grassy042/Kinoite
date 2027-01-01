@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=EasyEffects
+Exec=easyeffects --hide-window --service-mode
+Terminal=false
+OnlyShowIn=KDE;

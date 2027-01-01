@@ -1,0 +1,1 @@
+Additional user preferences can be collected here. Do not copy credentials or device identifiers. New accounts get the /etc/skel defaults; existing users retain their configuration. See docs/PERSONALIZATION.md.

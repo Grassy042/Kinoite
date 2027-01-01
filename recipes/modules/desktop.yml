@@ -1,0 +1,14 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-v1.json
+type: dnf
+install:
+  packages:
+    - konsole
+    - plasma-discover
+    - plasma-discover-flatpak
+    - plasma-discover-rpm-ostree
+    - flatpak
+    - fwupd
+    - bootc
+    - rpm-ostree
+# Leave native Plasma applications intact. No Bazaar or graphical RPM installer.

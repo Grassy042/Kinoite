@@ -1,0 +1,19 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+modules:
+  - type: dnf
+    install:
+      packages:
+        - python3-pyside6
+        - qt6-qtsvg
+        - python3-numpy
+        - python3-gobject
+        - python3-dbus-fast
+        - python3-evdev
+        - python3-lupa
+        - gstreamer1-plugins-base
+        - pipewire-gstreamer
+        - pulseaudio-utils
+  - type: script
+    scripts:
+      - g502hub.sh

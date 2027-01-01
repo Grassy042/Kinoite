@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+modules:
+  - type: dnf
+    repos:
+      files:
+        # Explicit release repo avoids the Remix preview's missing COPR vendor mapping.
+        - https://copr.fedorainfracloud.org/coprs/atim/starship/repo/fedora-45/atim-starship-fedora-45.repo
+      cleanup: true
+    install:
+      packages:
+        - zsh
+        - starship
+        - fastfetch
+        - zsh-autosuggestions
+        - zsh-syntax-highlighting
+  - type: fonts
+    fonts:
+      nerd-fonts:
+        - JetBrainsMono

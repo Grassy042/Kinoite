@@ -1,0 +1,11 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-v1.json
+type: dnf
+install:
+  packages:
+    - cryptsetup
+    - tpm2-tools
+    - tpm2-tss
+    - mokutil
+    - openssl
+# Enrollment is machine-specific. No LUKS passphrase or private key belongs in this repo.

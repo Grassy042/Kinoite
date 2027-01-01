@@ -1,0 +1,12 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-v1.json
+type: dnf
+install:
+  packages:
+    - virt-manager
+    - qemu-kvm
+    - libvirt-daemon-kvm
+    - libvirt-daemon-config-network
+    - edk2-ovmf
+    - swtpm
+    - swtpm-tools

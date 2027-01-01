@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Rebuild generic, image-owned initramfs; never use a CI runner's hardware or disk paths.
+# This is based on Fedora bootc's generic dracut configuration.
+install -d /usr/lib/dracut/dracut.conf.d
+cat >/usr/lib/dracut/dracut.conf.d/49-kinoite-tpm2.conf <<'EOF'
+hostonly=no
+add_dracutmodules+=" tpm2-tss crypt "
+EOF
+export DRACUT_NO_XATTR=1
+mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
+[[ ${#kernels[@]} -gt 0 ]]
+for kver in "${kernels[@]}"; do
+    [[ -d "/usr/lib/modules/$kver" ]]
+    dracut --force --no-hostonly --kver "$kver" "/usr/lib/modules/$kver/initramfs.img"
+    lsinitrd -m "/usr/lib/modules/$kver/initramfs.img" | grep -E '^[[:space:]]*tpm2-tss[[:space:]]*$'
+done

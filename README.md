@@ -1,43 +1,32 @@
-# Kinoite &nbsp; [![bluebuild build badge](https://github.com/grassy042/kinoite/actions/workflows/build.yml/badge.svg)](https://github.com/grassy042/kinoite/actions/workflows/build.yml)
+# Personal Kinoite
 
-See the [BlueBuild docs](https://blue-build.org/how-to/setup/) for quick setup instructions for setting up your own repository based on this template.
+A personal Fedora KDE Atomic desktop image, managed declaratively with BlueBuild, bootc and GitHub Actions. The base is the Fedora Atomic Desktops SIG's KDE Remix preview (Fedora 45), **not** Aurora, Bazzite or Universal Blue. Its upstream status is preview, so test it and monitor Fedora's migration to official bootable desktop containers. Keep native KDE Discover and Konsole.
 
-After setup, it is recommended you update this README to describe your custom image.
+## Development status
 
-## Installation
+`main` is the original template until the development image is proven; this branch builds a separate testing image:
 
-> [!WARNING]  
-> [This is an experimental feature](https://www.fedoraproject.org/wiki/Changes/OstreeNativeContainerStable), try at your own discretion.
+- `ghcr.io/grassy042/kinoite-testing:latest` — common image for VM and hardware-neutral tests
+- `ghcr.io/grassy042/kinoite-nvidia-testing:latest` — separate experimental NVIDIA recipe, requires signing secrets; not yet enabled in CI
 
-To rebase an existing atomic Fedora installation to the latest build:
+See [Actions](https://github.com/Grassy042/Kinoite/actions). Neither image should be considered production-ready until tested. Stable promotion will be separate.
 
-- First rebase to the unsigned image, to get the proper signing keys and policies installed:
-  ```
-  bootc switch ghcr.io/grassy042/kinoite:latest
-  ```
-- Reboot to complete the rebase:
-  ```
-  systemctl reboot
-  ```
-- Then rebase to the signed image, like so:
-  ```
-  bootc switch --enforce-container-sigpolicy ghcr.io/grassy042/kinoite:latest
-  ```
-- Reboot again to complete the installation
-  ```
-  systemctl reboot
-  ```
+## Configuration
 
-The `latest` tag will automatically point to the latest build. That build will still always use the Fedora version specified in `recipe.yml`, so you won't get accidentally updated to the next major version.
+The main recipe in `recipes/recipe.yml` imports modules for desktop, repositories/codecs, terminal, gaming, virtualization, recovery, audio, hardware, security and Flatpaks. Native Steam, Virt-Manager, EasyEffects, G502 Hub and system dependencies are built into the image. Everyday apps including Brave, Discord, Surfshark, Waywallen, Vorta and ProtonPlus are declared by the Flatpak module and downloaded after deployment.
 
-## ISO
+The pinned G502 Hub release is installed with upstream device permission rules. Its optional game LIGHTSYNC DLL bridge is not built yet. No per-host secrets or user settings are committed.
 
-If build on Fedora Atomic, you can generate an offline ISO with the instructions available [here](https://blue-build.org/how-to/generate-iso/#_top). These ISOs cannot unfortunately be distributed on GitHub for free due to large sizes, so for public projects something else has to be used for hosting.
+## Installation and operation
 
-## Verification
+- [Standalone offline ISO and VM tests](docs/INSTALLATION.md)
+- [Image signing, NVIDIA MOK, TPM and disk encryption](docs/SECURITY.md)
+- [Desktop, terminal, audio and Waywallen personalization](docs/PERSONALIZATION.md)
 
-These images are signed with [Sigstore](https://www.sigstore.dev/)'s [cosign](https://github.com/sigstore/cosign). You can verify the signature by downloading the `cosign.pub` file from this repo and running the following command:
+Verify any published image before use:
 
 ```bash
-cosign verify --key cosign.pub ghcr.io/grassy042/kinoite
+cosign verify --key cosign.pub ghcr.io/grassy042/kinoite-testing:latest
 ```
+
+Updates: `sudo bootc upgrade`, then reboot. Discover manages Flatpaks and we will validate its rpm-ostree OCI update integration. Do not layer RPMs on the host. All system-level additions go in the appropriate recipe module.

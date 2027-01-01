@@ -1,0 +1,9 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-v1.json
+type: dnf
+install:
+  packages:
+    - snapper
+    - btrfs-assistant
+    - btrfs-progs
+# Configure snapshots on data subvolumes after installation; do not snapshot/restore OSTree OS roots.
