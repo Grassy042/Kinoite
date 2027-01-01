@@ -1,0 +1,41 @@
+#!/usr/bin/bash
+# Run once per installed system. Never configure or restore the OS deployment.
+set -euo pipefail
+home=/var/home
+state=/var/lib/kinoite/snapper-home-configured
+finish() {
+    install -d -m0755 /var/lib/kinoite
+    touch "$state"
+}
+if [[ "$(findmnt -rn -T "$home" -o FSTYPE)" != btrfs ]] ||
+   [[ "$(stat -c %i "$home")" != 256 ]] ||
+   ! btrfs subvolume show "$home" >/dev/null 2>&1; then
+    echo "No separate Btrfs home subvolume; skipping automatic snapshots."
+    finish
+    exit 0
+fi
+# Respect existing Snapper configurations even if they use the /home symlink.
+shopt -s nullglob
+for cfg in /etc/snapper/configs/*; do
+    [[ -f "$cfg" ]] || continue
+    subvolume="$(sed -n 's/^SUBVOLUME="\(.*\)"$/\1/p' "$cfg" | head -n1)"
+    if [[ "$(basename "$cfg")" == home ]] ||
+       [[ -n "$subvolume" && "$(realpath -m "$subvolume")" == "$(realpath "$home")" ]]; then
+        echo "Existing Snapper home configuration; leaving it unchanged."
+        finish
+        exit 0
+    fi
+done
+if [[ -e "$home/.snapshots" || -L "$home/.snapshots" ]]; then
+    echo "Existing .snapshots; leaving it unchanged. Configure with Btrfs Assistant if desired."
+    finish
+    exit 0
+fi
+snapper -c home create-config "$home"
+snapper -c home set-config \
+    TIMELINE_CREATE=yes TIMELINE_CLEANUP=yes \
+    TIMELINE_LIMIT_HOURLY=24 TIMELINE_LIMIT_DAILY=7 \
+    TIMELINE_LIMIT_WEEKLY=4 TIMELINE_LIMIT_MONTHLY=6 TIMELINE_LIMIT_YEARLY=1
+systemctl enable --now snapper-timeline.timer snapper-cleanup.timer
+finish
+echo "Configured timeline snapshots for $home only."

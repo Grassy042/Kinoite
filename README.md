@@ -6,8 +6,8 @@ A personal Fedora KDE Atomic desktop image, managed declaratively with BlueBuild
 
 `main` is the original template until the development image is proven; this branch builds a separate testing image:
 
-- `ghcr.io/grassy042/kinoite-testing:latest` — common image for VM and hardware-neutral tests
-- `ghcr.io/grassy042/kinoite-nvidia-testing:latest` — separate experimental NVIDIA recipe, requires signing secrets; not yet enabled in CI
+- `ghcr.io/grassy042/kinoite-testing:br-development-45` — common image for VM and hardware-neutral tests
+- `ghcr.io/grassy042/kinoite-nvidia-testing:br-development-45` — separate experimental NVIDIA recipe, requires signing secrets; manual CI build after MOK secrets are configured
 
 See [Actions](https://github.com/Grassy042/Kinoite/actions). Neither image should be considered production-ready until tested. Stable promotion will be separate.
 
@@ -26,7 +26,9 @@ The pinned G502 Hub release is installed with upstream device permission rules. 
 Verify any published image before use:
 
 ```bash
-cosign verify --key cosign.pub ghcr.io/grassy042/kinoite-testing:latest
+cosign verify --key cosign.pub ghcr.io/grassy042/kinoite-testing:br-development-45
 ```
+
+A successful VM install has confirmed the baseline image, LUKS2/TPM2 unlock, signed bootc switch, native packages and the default system Flatpaks. Next, validate a distinct image update and rollback.
 
 Updates: `sudo bootc upgrade`, then reboot. Discover manages Flatpaks and we will validate its rpm-ostree OCI update integration. Do not layer RPMs on the host. All system-level additions go in the appropriate recipe module.

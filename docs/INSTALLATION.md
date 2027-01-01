@@ -1,36 +1,25 @@
-# Standalone installation and VM tests
+# Image and boot security
 
-Development image: `ghcr.io/grassy042/kinoite-testing:latest`. Do not install on your main computer until the build, signature and VM tests succeed.
+These are separate trust systems:
+- Cosign verifies container images. The existing `cosign.pub` and GitHub Actions `SIGNING_SECRET` are retained.
+- Secure Boot validates EFI/kernel and signed NVIDIA kernel modules.
+- LUKS2 + TPM2 protects disk data. TPM enrollment must happen separately on each installation.
 
-## Generate an offline installer
+## NVIDIA (experimental, not enabled by the default workflow yet)
 
-On Fedora, install BlueBuild CLI using the official guide https://blue-build.org/how-to/install-cli/ and ensure Podman and adequate disk space are available. Verify the published image with the repository's trusted public key:
-
-```bash
-cosign verify --key cosign.pub ghcr.io/grassy042/kinoite-testing:latest
-sudo bluebuild generate-iso --iso-name kinoite-testing.iso image ghcr.io/grassy042/kinoite-testing:latest
-```
-
-This is BlueBuild's documented ISO mechanism. It embeds the OS image, not the Flatpaks. It has not yet been exercised against the new Fedora Remix preview; check Anaconda, LUKS2, user creation, actual bootc image reference and offline behavior. If the image tag changes between verification and creation, reverify the installed digest. Do not assume Ventoy or Secure Boot compatibility until tested.
-
-## Virt-Manager
-
-Create a disposable Q35 VM with UEFI/OVMF, 8 vCPUs, 8 GB RAM, 80–100 GB disk, Virtio graphics/network, emulated TPM 2.0. Test with Secure Boot enabled. Install onto the **VM virtual disk only**. Test encrypted installation, graphical login, native Discover, application autoinstall after networking, updates, reboot and rollback.
+The optional recipe compiles RPM Fusion's open NVIDIA modules for the exact base kernel. Before running it, create a dedicated MOK private key and matching DER certificate **locally**, in a secure directory outside this checkout (not your Cosign key):
 
 ```bash
-bootc status
-rpm-ostree status
+umask 077
+mkdir -p "$HOME/.local/share/kinoite-mok"
+cd "$HOME/.local/share/kinoite-mok"
+openssl req -new -x509 -newkey rsa:3072 -nodes -days 3650 \
+  -subj '/CN=Kinoite local NVIDIA MOK/' -keyout MOK.priv -outform DER -out MOK.der
 ```
 
-If the installer didn't set up signature enforcement for subsequent updates, verify the image and use the following before relying on it:
+Only the public certificate may be distributed. Back up the private key securely. Supply private PEM and base64 DER certificate as `NVIDIA_MOK_PRIVATE_KEY` and `NVIDIA_MOK_CERT_B64` through BlueBuild's secret mount mechanism on a trusted builder. Never commit the private key, put it in a build arg, print it, or share it in chat. For CI we must explicitly pass these as repository Actions secrets into the build environment and restrict signing builds to trusted branches (not untrusted PRs); that wiring is deliberately not enabled until the key exists.
 
-```bash
-sudo bootc switch --enforce-container-sigpolicy ghcr.io/grassy042/kinoite-testing:latest
-sudo systemctl reboot
-```
+The experimental script checks the key pair, builds against the image's kernel, checks module signers, removes the private key and keeps only the public enrollment certificate. Audit the resulting layers for secret leakage before publishing or using on hardware. A failed kernel build should fail the pipeline, not silently replace a working deployment. On the successfully tested physical install, import the public certificate with `sudo mokutil --import /usr/share/kinoite/keys/nvidia-mok.der`, reboot and confirm it physically in MOK Manager. Verify Secure Boot state and module signatures before using NVIDIA. No promise of compatibility until verified.
 
-Check `bootc status` and test Discover image updates explicitly. If Discover cannot stage the custom OCI image, use `sudo bootc upgrade` and reboot. Retain an older bootable deployment and test `bootc rollback` in the VM.
-
-## Filesystem and software
-
-Use bootc for the OS, Discover for Flatpaks, and the repository for native packages. Snapper is intended for data subvolumes only (e.g. a Btrfs home subvolume), not atomic OS rollback. Keep independent Vorta backups. No device-specific encryption/boot configuration is baked in.
+## TPM2
+The image includes TPM/LUKS utilities and generic dracut support. Install with LUKS2 and retain a working recovery passphrase. Do not enroll against an unidentified volume, remove existing keyslots, or disable Secure Boot to force TPM unlock. Test the actual root volume, crypttab, PCR policy, fallback and successful unlock across updates in a disposable VM first. Since disk layout and PCR choices change the security properties, enrollment is not automated in this image.

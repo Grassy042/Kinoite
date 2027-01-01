@@ -11,5 +11,4 @@ configurations:
       - org.waywallen.waywallen
       - com.borgbase.Vorta
       - com.vysp3r.ProtonPlus
-  - scope: user
 # Steam is a native RPM, not a Flatpak. Add your other apps here.

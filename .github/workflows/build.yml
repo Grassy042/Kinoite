@@ -10,6 +10,11 @@ on:
 
   pull_request:
   workflow_dispatch: # allow manually triggering builds
+    inputs:
+      build_nvidia:
+        description: 'Also build experimental NVIDIA image (requires MOK secrets)'
+        type: boolean
+        default: false
 concurrency:
   # only run one build at a time
   group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
@@ -38,5 +43,41 @@ jobs:
           registry_token: ${{ github.token }}
           pr_event_number: ${{ github.event.number }}
 
+          push: ${{ github.event_name != 'pull_request' }}
+
           # enabled by default, disable if your image is small and you want faster builds
           maximize_build_space: true
+
+  nvidia:
+    name: Build NVIDIA Testing Image
+    # First NVIDIA builds are deliberately manual and limited to the trusted branch.
+    if: ${{ github.ref == 'refs/heads/development' && github.event_name == 'workflow_dispatch' && inputs.build_nvidia }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: Check signing secret configuration
+        shell: bash
+        env:
+          NVIDIA_MOK_PRIVATE_KEY: ${{ secrets.NVIDIA_MOK_PRIVATE_KEY }}
+          NVIDIA_MOK_CERT_B64: ${{ secrets.NVIDIA_MOK_CERT_B64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$NVIDIA_MOK_PRIVATE_KEY" || -z "$NVIDIA_MOK_CERT_B64" ]]; then
+            echo "::error::Set both NVIDIA MOK repository secrets first; see docs/SECURITY.md."
+            exit 1
+          fi
+      - name: Build NVIDIA image
+        uses: blue-build/github-action@v1.15
+        env:
+          NVIDIA_MOK_PRIVATE_KEY: ${{ secrets.NVIDIA_MOK_PRIVATE_KEY }}
+          NVIDIA_MOK_CERT_B64: ${{ secrets.NVIDIA_MOK_CERT_B64 }}
+        with:
+          recipe: recipe-nvidia.yml
+          cosign_private_key: ${{ secrets.SIGNING_SECRET }}
+          registry_token: ${{ github.token }}
+          pr_event_number: ${{ github.event.number }}
+          maximize_build_space: true
+          use_cache: false

@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# Explicit, local enrollment only. Never wipe a keyslot or change boot config.
+set -euo pipefail
+export LC_ALL=C
+if (( EUID != 0 )); then
+    echo "Run with sudo. See docs/SECURITY.md." >&2
+    exit 1
+fi
+if [[ $# != 1 ]]; then
+    lsblk -o NAME,PATH,TYPE,FSTYPE,MOUNTPOINTS
+    echo "Usage: sudo kinoite-tpm-enroll /dev/<LUKS2-partition>" >&2
+    exit 1
+fi
+device="$(realpath -e -- "$1")"
+[[ -b "$device" ]] && cryptsetup isLuks --type luks2 "$device" || {
+    echo "Not a LUKS2 block device." >&2; exit 1;
+}
+mokutil --sb-state | grep -Fxq 'SecureBoot enabled' || {
+    echo "Secure Boot is not enabled; refusing PCR 7 enrollment." >&2; exit 1;
+}
+systemd-cryptenroll --tpm2-device=list
+slots="$(systemd-cryptenroll "$device")"
+printf '%s\n' "$slots"
+if grep -Eq '[[:space:]]tpm2([[:space:]]|$)' <<<"$slots"; then
+    echo "An existing TPM2 slot was detected; no changes made."
+    exit 0
+fi
+lsblk -o NAME,PATH,TYPE,FSTYPE,MOUNTPOINTS "$device"
+echo "Confirm that this is the intended encrypted root volume."
+echo "Keep a separate, working recovery passphrase and an independent backup."
+echo "PCR 7 binds to Secure Boot policy, not the entire operating system."
+echo "Changing Secure Boot keys/policy can require the recovery passphrase."
+echo "Do not use this tool for an unidentified disk. No keyslots will be removed."
+read -r -p "Type ENROLL to continue: " answer
+[[ "$answer" == ENROLL ]] || { echo "Canceled."; exit 0; }
+# Verify that a passphrase works before adding the TPM enrollment.
+cryptsetup open --test-passphrase "$device"
+systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 "$device"
+echo "Enrollment added. Verify crypttab/initramfs support and test a reboot with the recovery passphrase available."

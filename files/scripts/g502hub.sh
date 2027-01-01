@@ -37,10 +37,17 @@ Name=G502 Hub
 GenericName=Mouse Settings
 Comment=Configure Logitech G502 mice
 Exec=g502hub-gui
-Icon=g502-hub
+Icon=/usr/share/icons/hicolor/scalable/apps/g502-hub.svg
 Terminal=false
 Categories=Settings;HardwareSettings;
 StartupWMClass=g502-hub
 EOF
+# Refresh desktop/icon caches if the corresponding package provides the tools.
+if command -v desktop-file-validate >/dev/null; then
+    desktop-file-validate /usr/share/applications/g502-hub.desktop
+fi
+if command -v gtk-update-icon-cache >/dev/null; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor
+fi
 # Basic import validation without requiring a graphical session or a mouse.
 PYTHONPATH=/usr/share/g502-hub python3 -c 'import g502hub; import PySide6.QtCore, PySide6.QtGui, PySide6.QtWidgets, PySide6.QtNetwork, PySide6.QtDBus, PySide6.QtSvg'

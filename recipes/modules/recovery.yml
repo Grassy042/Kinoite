@@ -6,4 +6,4 @@ install:
     - snapper
     - btrfs-assistant
     - btrfs-progs
-# Configure snapshots on data subvolumes after installation; do not snapshot/restore OSTree OS roots.
+# First-boot service configures a separate Btrfs home only if no config exists.

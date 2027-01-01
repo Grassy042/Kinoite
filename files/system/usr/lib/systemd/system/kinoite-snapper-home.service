@@ -1,0 +1,12 @@
+[Unit]
+Description=Initialize personal Kinoite home snapshot configuration
+After=local-fs.target
+RequiresMountsFor=/var/home
+ConditionPathExists=!/var/lib/kinoite/snapper-home-configured
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kinoite/setup-snapper-home
+
+[Install]
+WantedBy=multi-user.target
