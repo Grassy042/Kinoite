@@ -4,9 +4,20 @@ set -euo pipefail
 cert=/usr/share/kinoite/keys/nvidia-mok.der
 test -s "$cert"
 test ! -e /etc/pki/akmods/private/private_key.priv
-rpm -q akmod-nvidia-open xorg-x11-drv-nvidia xorg-x11-drv-nvidia-libs.x86_64 \
+rpm -q akmod-nvidia xorg-x11-drv-nvidia xorg-x11-drv-nvidia-libs.x86_64 \
     xorg-x11-drv-nvidia-libs.i686 xorg-x11-drv-nvidia-cuda \
     xorg-x11-drv-nvidia-cuda-libs.x86_64 libva-nvidia-driver
+# The standard source package is forced to build open code, not the separate
+# akmod-nvidia-open package; verify the actual module license below.
+if rpm -q --quiet akmod-nvidia-open; then
+    echo "Duplicate NVIDIA akmod source package present" >&2
+    exit 1
+fi
+[[ "$(rpm --eval '%{?_with_kmod_nvidia_open}')" == 1 ]]
+for helper in akmods-ostree-post akmods; do
+    hook="$(readlink -f "$(command -v "$helper")")"
+    test ! -e "$hook.kinoite-build-original"
+done
 mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
 [[ ${#kernels[@]} -eq 1 ]]
 kver="${kernels[0]}"
