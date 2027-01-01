@@ -41,6 +41,7 @@ jobs:
       - name: Validate desktop branding and panel defaults
         run: |
           python3 tests/build51-branding.test.py
+          python3 tests/build52-plymouth.test.py
           node tests/build5-panel.test.js
           bash -n files/scripts/branding.sh
           bash -n files/scripts/plymouth.sh
@@ -96,6 +97,7 @@ jobs:
         if: steps.mok.outputs.ready == 'true'
         run: |
           python3 tests/build51-branding.test.py
+          python3 tests/build52-plymouth.test.py
           node tests/build5-panel.test.js
           bash -n files/scripts/branding.sh
           bash -n files/scripts/plymouth.sh

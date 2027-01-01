@@ -5,16 +5,15 @@ set -euo pipefail
 theme=/usr/share/plymouth/themes/bgrt/bgrt.plymouth
 test -f "$theme"
 rpm -q plymouth-theme-spinner
-# rpm -V may report unrelated files or disabled verification for other paths.
-# Fail for any changed/missing BGRT/spinner theme files; never silently ignore
-# an RPM verification error without diagnostics.
-if ! result="$(rpm -V --noscripts --nodeps plymouth-theme-spinner 2>&1)"; then
-    printf '%s\n' "$result"
-    if [[ -z "$result" ]] || grep -Eq '(/usr/share/plymouth/themes/(bgrt|spinner)(/|$)|^error:)' <<<"$result"; then
-        echo "Stock Plymouth theme verification failed" >&2
-        exit 1
-    fi
+# OCI layers may normalize file mtimes (RPM reports ".......T.").
+# Ignore only modification time, not file digests, sizes, modes, ownership,
+# symlink targets or missing files. No RPM installation policy is changed.
+if ! result="$(rpm -V --noscripts --nodeps --nomtime plymouth-theme-spinner 2>&1)"; then
+    printf '%s\n' "$result" >&2
+    echo "Stock Plymouth theme verification failed" >&2
+    exit 1
 fi
+echo "Stock Plymouth RPM file attributes verified (excluding mtimes)"
 grep -Fx 'ModuleName=two-step' "$theme"
 grep -Fx 'UseFirmwareBackground=true' "$theme"
 plymouth-set-default-theme bgrt

@@ -38,7 +38,9 @@ of trademark permission.
 - OCI descriptions identify both builds as unofficial; image names, tags,
   numeric OCI version stamping, signing, and update mechanics are unchanged.
 - Stock Plymouth: both images select bgrt, verify the RPM-owned theme
-  files and check the stock flags, spinner images and two-step plugin in
+  files (excluding timestamps, which OCI builds can normalize; digests and
+  other file attributes are still verified) and check the stock flags,
+  spinner images and two-step plugin in
   each initramfs. No position, animation, firmware logo, watermark or
   other theme assets are replaced. Firmware supplies the vendor image and
   coordinates; if absent or invalid, Plymouth uses its stock fallback.
