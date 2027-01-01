@@ -7,8 +7,24 @@ secret=/run/secrets/nvidia-mok-private-key
 mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
 [[ ${#kernels[@]} -eq 1 ]] || { echo "Expected exactly one base kernel" >&2; exit 1; }
 kver="${kernels[0]}"
+# Fedora 45's RPM Fusion NVIDIA subset carries the separately packaged open
+# akmod. Use Fedora's packaged, GPG-checked repository configuration rather than
+# enabling all RPM Fusion testing packages or downloading an individual RPM.
+dnf5 -y install fedora-workstation-repositories
+nvidia_repo=rpmfusion-nonfree-nvidia-driver
+repo_checks=(--setopt="$nvidia_repo.gpgcheck=1" --setopt="$nvidia_repo.skip_if_unavailable=0")
+# Refresh and query the NVIDIA subset explicitly; repoquery can return success
+# with no packages, so fail before the transaction if the open akmod is absent.
+open_candidates="$(dnf5 -q --refresh --repo="$nvidia_repo" "${repo_checks[@]}" \
+    repoquery --available --arch=x86_64 --queryformat='%{name}-%{evr}.%{arch}\n' akmod-nvidia-open)"
+if ! grep -q '^akmod-nvidia-open-' <<<"$open_candidates"; then
+    echo "No akmod-nvidia-open candidate in $nvidia_repo; refusing a proprietary fallback" >&2
+    exit 1
+fi
+printf 'Open NVIDIA akmod candidate(s) from %s:\n%s\n' "$nvidia_repo" "$open_candidates"
 # Match the exact kernel embedded in the image, not the CI host's kernel.
-dnf5 -y install "kernel-devel-${kver}" akmods akmod-nvidia-open \
+# Enable the NVIDIA subset only for this command; keep normal repos for dependencies.
+dnf5 --enable-repo="$nvidia_repo" "${repo_checks[@]}" -y install "kernel-devel-${kver}" akmods akmod-nvidia-open \
     xorg-x11-drv-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-cuda-libs.x86_64 \
     xorg-x11-drv-nvidia-libs.x86_64 xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver \
     kmod openssl python3 gzip xz zstd

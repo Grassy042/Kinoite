@@ -9,6 +9,10 @@ These are separate trust systems:
 
 The NVIDIA recipe builds RPM Fusion's open kernel modules for the exact embedded kernel, with NVIDIA userspace, 32-bit graphics libraries and VA-API support. RTX 3070 Ti supports open modules; actual driver loading and gaming still need physical testing. The neutral image remains our VM test target.
 
+On Fedora 45 the open akmod is also published in RPM Fusion's NVIDIA driver subset (`rpmfusion-nonfree-nvidia-driver`). The NVIDIA build installs the Fedora-provided repository definitions (`fedora-workstation-repositories`), refreshes and checks that subset for the explicit `akmod-nvidia-open` package, and temporarily enables it for the driver transaction with RPM signature checks intact. This does not enable RPM Fusion's general testing repository or fall back to proprietary kernel modules. If no open package is available or the exact kernel cannot be built, the NVIDIA image must not publish. The hardware-neutral recipe is unchanged.
+
+A transient GHCR connection reset while fetching the BlueBuild CLI is unrelated to RPM Fusion or MOK signing. Retry the failed job from Actions if it recurs; do not change keys or disable signature checks.
+
 Create a dedicated signing key **on your own PC**, outside the checkout (not your Cosign key). If you already created this key, do not regenerate it.
 
 ```bash
