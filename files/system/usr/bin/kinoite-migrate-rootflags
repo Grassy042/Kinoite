@@ -1,0 +1,107 @@
+#!/usr/bin/python3
+"""Guarded two-step migration for the default Anaconda Btrfs/composefs layout."""
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+
+def die(reason):
+    raise SystemExit(reason)
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+def mount(target, field):
+    return output("findmnt", "--mountpoint", target, "--noheadings", "--output", field)
+
+def yes(question):
+    if input(question + " Type YES to proceed: ") != "YES":
+        die("Canceled; no changes made.")
+
+def main():
+    if os.geteuid() != 0:
+        die("Run with sudo, in the VM first. See docs/FILESYSTEM.md.")
+    if not Path("/run/ostree-booted").exists():
+        die("Not an OSTree booted system; refusing migration.")
+    if mount("/", "FSTYPE") != "overlay" or mount("/sysroot", "FSTYPE") != "btrfs":
+        die("Expected an OSTree overlay and Btrfs /sysroot; no changes made.")
+    if mount("/sysroot", "FSROOT").lstrip("/") != "root":
+        die("Unexpected Btrfs root subvolume; no changes made.")
+    path = Path("/etc/fstab")
+    if path.is_symlink() or not path.is_file():
+        die("Expected a regular /etc/fstab.")
+    text = path.read_text()
+    lines = text.splitlines(keepends=True)
+    roots = [(i, line.split("#", 1)[0].split()) for i, line in enumerate(lines)
+             if re.match(r"^\s*[^#\s]+\s+/\s+", line)]
+    if not roots:
+        print("No active root fstab line. Nothing to migrate.")
+        return
+    if len(roots) != 1:
+        die("Expected exactly one active root fstab entry.")
+    index, fields = roots[0]
+    if (len(fields) != 6 or fields[2] != "btrfs" or fields[4:] != ["0", "0"]):
+        die("Non-default root fstab entry; inspect manually.")
+    source, _, _, options, _, _ = fields
+    root_uuid = mount("/sysroot", "UUID")
+    if not root_uuid or source.lower() != ("UUID=" + root_uuid).lower():
+        die("Root fstab device does not match the mounted Btrfs filesystem.")
+    opts = set(options.split(","))
+    required = {"subvol=root", "compress=zstd:1", "ro"}
+    allowed = required | {"defaults", "x-systemd.device-timeout=0"}
+    if not required <= opts <= allowed:
+        die("Root mount options differ from the tested default; inspect manually.")
+    cmdline = shlex.split(Path("/proc/cmdline").read_text())
+    rootspec = [x for x in cmdline if x.startswith("root=")]
+    if len(rootspec) != 1 or rootspec[0].lower() != ("root=" + source).lower():
+        die("Kernel root= does not match fstab UUID; inspect manually.")
+    flags = [x for x in cmdline if x.startswith("rootflags=")]
+    if len(flags) != 1:
+        die("Expected one rootflags= argument; inspect manually.")
+    current = flags[0]
+    if current not in ("rootflags=subvol=root", "rootflags=subvol=root,compress=zstd:1"):
+        die("Custom or unexpected rootflags; no changes made.")
+    deployments = json.loads(output("rpm-ostree", "status", "--json"))["deployments"]
+    if not deployments or not deployments[0].get("booted") or any(d.get("staged") for d in deployments):
+        die("A deployment is pending or the booted deployment is not default; reboot or resolve it first.")
+    print("Root entry:", lines[index].strip())
+    print("Booted rootflags:", current)
+    if current == "rootflags=subvol=root":
+        print("Step 1: stage Btrfs compression in the next deployment; keep fstab untouched.")
+        yes("Have a working LUKS recovery passphrase and a VM/system backup?")
+        subprocess.run(["rpm-ostree", "kargs", "--delete=" + current,
+                        "--append=rootflags=subvol=root,compress=zstd:1"], check=True)
+        print("Reboot, confirm the system boots, then run this command again to complete step 2.")
+        return
+    if "compress=zstd:1" not in mount("/sysroot", "OPTIONS").split(","):
+        die("Compression is not confirmed on the physical root; leaving fstab intact.")
+    print("Step 2: confirmed the booted physical root and compression. Only the / entry will be commented out.")
+    yes("Keep all other mount entries unchanged and back up fstab?")
+    # Verify no edit occurred while we were waiting for confirmation.
+    if path.read_text() != text:
+        die("fstab changed while waiting; retry after inspecting it.")
+    backup = path.with_name("fstab.kinoite-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S"))
+    if backup.exists():
+        die("Backup filename already exists; retry in a moment.")
+    subprocess.run(["cp", "--preserve=all", "--", str(path), str(backup)], check=True)
+    lines[index] = "# Kinoite: physical root mounted by kernel root= and rootflags=\n# " + lines[index]
+    fd, tmp_name = tempfile.mkstemp(prefix=".fstab-kinoite-", dir="/etc")
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        subprocess.run(["cp", "--preserve=all", "--", str(path), str(tmp)], check=True)
+        tmp.write_text("".join(lines))
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    subprocess.run(["restorecon", str(path)], check=True)
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    print(f"fstab backup: {backup}")
+    print("Reboot and verify systemd-remount-fs, all mounts, and TPM recovery access. Do not restart the remount service on the running system.")
+
+if __name__ == "__main__":
+    main()

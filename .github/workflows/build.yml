@@ -42,7 +42,7 @@ jobs:
         run: bash scripts/stamp-image-version.sh
       # the build is fully handled by the reusable github action
       - name: Build Custom Image
-        uses: blue-build/github-action@v1.15
+        uses: blue-build/github-action@3a328f18d881fbaeacabc338776775a6c12057a8 # v1.15
         with:
           recipe: ${{ matrix.recipe }}
           skip_checkout: true
@@ -57,8 +57,8 @@ jobs:
 
   nvidia:
     name: Build NVIDIA Testing Image
-    # First NVIDIA builds are deliberately manual and limited to the trusted branch.
-    if: ${{ github.ref == 'refs/heads/development' && github.event_name == 'workflow_dispatch' && inputs.build_nvidia }}
+    # Trusted development pushes rebuild signed NVIDIA images once secrets exist.
+    if: ${{ github.ref == 'refs/heads/development' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_nvidia)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -66,6 +66,7 @@ jobs:
       id-token: write
     steps:
       - name: Check signing secret configuration
+        id: mok
         shell: bash
         env:
           NVIDIA_MOK_PRIVATE_KEY: ${{ secrets.NVIDIA_MOK_PRIVATE_KEY }}
@@ -73,17 +74,23 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$NVIDIA_MOK_PRIVATE_KEY" || -z "$NVIDIA_MOK_CERT_B64" ]]; then
-            echo "::error::Set both NVIDIA MOK repository secrets first; see docs/SECURITY.md."
-            exit 1
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NVIDIA build skipped until both MOK repository secrets are configured."
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Checkout development image source
+        if: steps.mok.outputs.ready == 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Stamp numeric image version for Discover
+        if: steps.mok.outputs.ready == 'true'
         run: bash scripts/stamp-image-version.sh
       - name: Build NVIDIA image
-        uses: blue-build/github-action@v1.15
+        if: steps.mok.outputs.ready == 'true'
+        uses: blue-build/github-action@3a328f18d881fbaeacabc338776775a6c12057a8 # v1.15
         env:
           NVIDIA_MOK_PRIVATE_KEY: ${{ secrets.NVIDIA_MOK_PRIVATE_KEY }}
           NVIDIA_MOK_CERT_B64: ${{ secrets.NVIDIA_MOK_CERT_B64 }}

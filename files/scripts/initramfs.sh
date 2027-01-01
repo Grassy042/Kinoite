@@ -16,4 +16,6 @@ for kver in "${kernels[@]}"; do
     modules="$(lsinitrd -m "/usr/lib/modules/$kver/initramfs.img")"
     grep -Ex '[[:space:]]*tpm2-tss[[:space:]]*' <<<"$modules"
     grep -Ex '[[:space:]]*plymouth[[:space:]]*' <<<"$modules"
+    inventory="$(lsinitrd "/usr/lib/modules/$kver/initramfs.img")"
+    grep -F 'usr/share/plymouth/themes/bgrt/bgrt.plymouth' <<<"$inventory"
 done

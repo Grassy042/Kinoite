@@ -1,25 +1,27 @@
-# Image and boot security
+# Offline ISO and VM validation
 
-These are separate trust systems:
-- Cosign verifies container images. The existing `cosign.pub` and GitHub Actions `SIGNING_SECRET` are retained.
-- Secure Boot validates EFI/kernel and signed NVIDIA kernel modules.
-- LUKS2 + TPM2 protects disk data. TPM enrollment must happen separately on each installation.
+Development image: `ghcr.io/grassy042/kinoite-testing:br-development-45`. NVIDIA testing image: `ghcr.io/grassy042/kinoite-nvidia-testing:br-development-45` (only available when signed CI succeeds). Do not install on important hardware until VM and physical GPU tests pass.
 
-## NVIDIA (experimental, not enabled by the default workflow yet)
+## Generate an offline installer
 
-The optional recipe compiles RPM Fusion's open NVIDIA modules for the exact base kernel. Before running it, create a dedicated MOK private key and matching DER certificate **locally**, in a secure directory outside this checkout (not your Cosign key):
+From the repository checkout on Fedora, install the BlueBuild CLI using https://blue-build.org/how-to/install-cli/ and ensure Podman and sufficient free space are available. Verify the image against the trusted repository public key, then build the ISO:
 
 ```bash
-umask 077
-mkdir -p "$HOME/.local/share/kinoite-mok"
-cd "$HOME/.local/share/kinoite-mok"
-openssl req -new -x509 -newkey rsa:3072 -nodes -days 3650 \
-  -subj '/CN=Kinoite local NVIDIA MOK/' -keyout MOK.priv -outform DER -out MOK.der
+cosign verify --key cosign.pub ghcr.io/grassy042/kinoite-testing:br-development-45
+sudo bluebuild generate-iso --iso-name kinoite-testing.iso image ghcr.io/grassy042/kinoite-testing:br-development-45
 ```
 
-Only the public certificate may be distributed. Back up the private key securely. Supply private PEM and base64 DER certificate as `NVIDIA_MOK_PRIVATE_KEY` and `NVIDIA_MOK_CERT_B64` through BlueBuild's secret mount mechanism on a trusted builder. Never commit the private key, put it in a build arg, print it, or share it in chat. For CI we must explicitly pass these as repository Actions secrets into the build environment and restrict signing builds to trusted branches (not untrusted PRs); that wiring is deliberately not enabled until the key exists.
+The current BlueBuild installer has been tested in a VM. Installer branding may differ from the deployed KDE desktop, and it may request an unrelated MOK; do not enroll unexpected keys. The installer is a separate artifact and is not yet custom-branded. Review [SECURITY.md](SECURITY.md) for the NVIDIA image certificate and TPM setup.
 
-The experimental script checks the key pair, builds against the image's kernel, checks module signers, removes the private key and keeps only the public enrollment certificate. Audit the resulting layers for secret leakage before publishing or using on hardware. A failed kernel build should fail the pipeline, not silently replace a working deployment. On the successfully tested physical install, import the public certificate with `sudo mokutil --import /usr/share/kinoite/keys/nvidia-mok.der`, reboot and confirm it physically in MOK Manager. Verify Secure Boot state and module signatures before using NVIDIA. No promise of compatibility until verified.
+## Virt-Manager
 
-## TPM2
-The image includes TPM/LUKS utilities and generic dracut support. Install with LUKS2 and retain a working recovery passphrase. Do not enroll against an unidentified volume, remove existing keyslots, or disable Secure Boot to force TPM unlock. Test the actual root volume, crypttab, PCR policy, fallback and successful unlock across updates in a disposable VM first. Since disk layout and PCR choices change the security properties, enrollment is not automated in this image.
+Use a disposable Q35 VM, UEFI/OVMF, Secure Boot, a virtual TPM2, and a separate virtual disk. Test LUKS2, login, default system Flatpaks after networking, signed updates, reboot, rollback, and snapshots. Keep a VM snapshot before testing filesystem changes. If required, verify the image and switch to the signed policy:
+
+```bash
+sudo bootc switch --enforce-container-sigpolicy ghcr.io/grassy042/kinoite-testing:br-development-45
+sudo reboot
+```
+
+After a new image publishes, use Discover to detect and stage the update, or `sudo bootc upgrade` and reboot. Verify with `sudo bootc status` and `rpm-ostree status`. No new ISO is needed for an image update.
+
+See [FILESYSTEM.md](FILESYSTEM.md) for the guarded default Btrfs-root migration on existing Fedora 45 installations. Snapper is for home data, not atomic OS rollback. Keep independent backups.

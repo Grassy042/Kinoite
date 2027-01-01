@@ -15,6 +15,12 @@ app="$(find "$tmp" -type d -name g502hub -print -quit)"
 src="$(dirname "$app")"
 install -d /usr/share/g502-hub /usr/share/icons/hicolor/scalable/apps /usr/share/applications /usr/lib/udev/rules.d
 cp -a "$app" /usr/share/g502-hub/
+# Install an importable system Python package without duplicating app files.
+# Existing and future G502-generated autostart entries call python3 -m g502hub.gui
+# directly, so PYTHONPATH in the application wrapper alone is insufficient.
+site_dir="$(python3 -I -c 'import sys, site; print(next(p for p in site.getsitepackages() if p.startswith(("/usr/lib/python", "/usr/lib64/python")) and p in sys.path))')"
+test -d "$site_dir"
+ln -s /usr/share/g502-hub/g502hub "$site_dir/g502hub"
 # Preserve upstream license if shipped in source archive.
 if [[ -f "$src/LICENSE" ]]; then install -m644 "$src/LICENSE" /usr/share/g502-hub/LICENSE; fi
 install -m644 "$src/udev/70-g502-hub.rules" /usr/lib/udev/rules.d/70-g502-hub.rules
@@ -50,4 +56,4 @@ if command -v gtk-update-icon-cache >/dev/null; then
     gtk-update-icon-cache -f -t /usr/share/icons/hicolor
 fi
 # Basic import validation without requiring a graphical session or a mouse.
-PYTHONPATH=/usr/share/g502-hub python3 -c 'import g502hub; import PySide6.QtCore, PySide6.QtGui, PySide6.QtWidgets, PySide6.QtNetwork, PySide6.QtDBus, PySide6.QtSvg'
+python3 -I -c 'import g502hub; import PySide6.QtCore, PySide6.QtGui, PySide6.QtWidgets, PySide6.QtNetwork, PySide6.QtDBus, PySide6.QtSvg; from g502hub.gui.system import launch_command; assert launch_command("--tray")[-3:] == ["-m", "g502hub.gui", "--tray"]'

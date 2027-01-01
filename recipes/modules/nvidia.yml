@@ -18,3 +18,4 @@ modules:
   - type: script
     scripts:
       - initramfs.sh
+      - verify-nvidia.sh

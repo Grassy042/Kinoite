@@ -5,7 +5,7 @@ These are separate trust systems:
 - Secure Boot verifies the boot chain and signed NVIDIA kernel modules.
 - LUKS2 + TPM2 protects disk data. Enrollment must happen separately on each installation.
 
-## NVIDIA (experimental, manual CI)
+## NVIDIA (experimental, signed CI)
 
 The NVIDIA recipe builds RPM Fusion's open kernel modules for the exact embedded kernel, with NVIDIA userspace, 32-bit graphics libraries and VA-API support. RTX 3070 Ti supports open modules; actual driver loading and gaming still need physical testing. The neutral image remains our VM test target.
 
@@ -34,9 +34,9 @@ gh secret set NVIDIA_MOK_PRIVATE_KEY --repo Grassy042/Kinoite < "$HOME/.local/sh
 base64 -w0 "$HOME/.local/share/kinoite-mok/MOK.der" | gh secret set NVIDIA_MOK_CERT_B64 --repo Grassy042/Kinoite
 ```
 
-From Actions → bluebuild → Run workflow, select `development`, check the experimental NVIDIA build option, and run. Alternatively, run `gh workflow run build.yml --repo Grassy042/Kinoite --ref development -f build_nvidia=true`. This job does not execute for pull requests, even if opened from the development branch. Verify all trusted build code and third-party action dependencies before providing the signing key. The secret is mounted only for the NVIDIA script, which checks the certificate pair, compiles and checks the modules and their signer, deletes the copied key in the same build step, and retains the public certificate. Build caches are not pushed by the action. Audit the resulting testing image/layers and CI logs before installing. Never use the NVIDIA image if a signing check failed.
+After the two secrets are present, every trusted push to `development` builds both the hardware-neutral and NVIDIA images. A push without keys skips the NVIDIA build; a manually requested NVIDIA build without keys fails clearly. From Actions → bluebuild → Run workflow, select `development`, check the experimental NVIDIA build option, and run. Alternatively, run `gh workflow run build.yml --repo Grassy042/Kinoite --ref development -f build_nvidia=true`. This job does not execute for pull requests, even if opened from the development branch. Verify all trusted build code and third-party action dependencies before providing the signing key. The secret is mounted only for the NVIDIA script, which checks the certificate pair, compiles and checks the modules and their signer, deletes the copied key in the same build step, and retains the public certificate. A separate secret-free validation step verifies the required open-driver packages, exact kernel vermagic, module presence, and each module's detached cryptographic signature against the published certificate. The workflow pins BlueBuild's action revision; review its transitive dependencies before adding secrets. Build caches are not pushed by the action. Audit the resulting testing image/layers and CI logs before installing. Never use the NVIDIA image if a signing check failed.
 
-On the physical system, compare the public certificate fingerprint to the local certificate before enrollment:
+Keep using the same key for subsequent builds; switching keys requires enrolling the replacement on each machine. Do not disable Secure Boot. Before switching an existing physical installation to the NVIDIA image, verify the image signature and bootable rollback. On the physical system, compare the public certificate fingerprint to the local certificate before enrollment (copy only the public DER file from the original machine if needed):
 
 ```bash
 openssl x509 -inform DER -in ~/.local/share/kinoite-mok/MOK.der -noout -fingerprint -sha256
@@ -44,7 +44,7 @@ openssl x509 -inform DER -in /usr/share/kinoite/keys/nvidia-mok.der -noout -fing
 sudo mokutil --import /usr/share/kinoite/keys/nvidia-mok.der
 ```
 
-Only import a matching, expected certificate. Reboot, confirm it physically in MOK Manager, then verify `mokutil --sb-state`, `modinfo -F signer nvidia`, and `nvidia-smi`. Keep the original deployment bootable. Key enrollment is not automatic.
+Only import a matching, expected certificate. Reboot, confirm it physically in MOK Manager, then verify `mokutil --sb-state`, `modinfo -F signer nvidia`, and `nvidia-smi`. Keep the original deployment bootable. Key enrollment is not automatic. The first boot before MOK enrollment may have reduced graphics functionality or no usable NVIDIA display; enroll from the neutral deployment before switching when possible, using the verified public DER from the local key-generation directory. The TPM policy may require the recovery passphrase if Secure Boot policy changes. Never remove the existing LUKS recovery passphrase. For the VM without PCI passthrough, verify packages and module signatures rather than expecting nvidia-smi to detect hardware.
 
 ## TPM2
 

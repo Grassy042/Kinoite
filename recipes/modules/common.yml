@@ -20,6 +20,7 @@ modules:
       - configure-image.sh
       - patch-flatpak-notifications.sh
       - plymouth.sh
+      - branding.sh
   - type: script
     scripts:
       - initramfs.sh

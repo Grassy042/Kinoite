@@ -1,0 +1,28 @@
+# Fedora 45 composefs root mount migration (VM first)
+
+This is the known upstream Fedora Atomic Desktops issue [2348934](https://bugzilla.redhat.com/show_bug.cgi?id=2348934), resolved for new Fedora 46 Anaconda installations in [2332319](https://bugzilla.redhat.com/show_bug.cgi?id=2332319). Existing installations need a migration. On an OSTree/composefs system, the deployment root is overlayfs and the physical Btrfs root is mounted at /sysroot. Applying Btrfs mount options from the old installer-created / entry to overlayfs fails. The bootc fstab generator may also adjust the old root entry, causing a stale-systemd-configuration warning.
+
+**Do not mask systemd-remount-fs, disable fstab processing, change UUIDs, edit crypttab, remove any data mounts, or globally disable the read-only root.** The correction is to preserve physical-root mount options as kernel rootflags and only then remove the obsolete root fstab entry.
+
+For the default encrypted Btrfs VM layout only, after Build 4 is installed:
+
+```bash
+sudo kinoite-migrate-rootflags
+```
+
+The helper verifies the OSTree boot, overlay root, real Btrfs root, filesystem UUID, root subvolume, default fstab options, booted kernel root and rootflags arguments, and absence of a pending deployment. It refuses custom or unexpected layouts rather than guessing.
+
+1. If compression is absent from booted rootflags, the helper requests explicit confirmation, stages the new rootflags via rpm-ostree kargs, and leaves fstab unchanged. Reboot and make sure the system starts. Keep the recovery passphrase and a VM snapshot/independent backup available.
+2. Run the helper again. It checks that the booted rootflags include compression and that /sysroot has the intended compression option. Only after confirmation does it back up fstab and comment out the obsolete / entry, preserving all other lines. It reloads systemd units. Reboot again.
+3. Verify:
+
+```bash
+sudo bootc status
+findmnt --mountpoint /sysroot -o TARGET,SOURCE,FSTYPE,OPTIONS
+findmnt --mountpoint /var/home -o TARGET,SOURCE,FSTYPE,OPTIONS
+systemctl --failed
+sudo journalctl -b -u systemd-remount-fs.service --no-pager
+sudo snapper -c home list
+```
+
+Check TPM unlock, Discover update detection, compression, and home/data mounts. If the helper refuses to proceed, send its diagnostic and use the upstream issue as the basis for a manual migration. Do not force the change. If fstab needs restoring, use the exact dated backup printed by the helper (from the affected deployment) and run systemctl daemon-reload before rebooting. Retain a bootable rollback deployment. The helper is never run automatically, and installation-specific files are not baked into the image.

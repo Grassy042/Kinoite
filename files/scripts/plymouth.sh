@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Use Fedora's packaged spinner instead of a firmware-logo-centric BGRT theme.
+# Use Fedora's stock BGRT theme: firmware logo when supplied, spinner fallback.
 # Do not change Secure Boot, TPM policy, or kernel command line.
-test -f /usr/share/plymouth/themes/spinner/spinner.plymouth
-plymouth-set-default-theme spinner
-test "$(plymouth-set-default-theme)" = spinner
+test -f /usr/share/plymouth/themes/bgrt/bgrt.plymouth
+plymouth-set-default-theme bgrt
+test "$(plymouth-set-default-theme)" = bgrt

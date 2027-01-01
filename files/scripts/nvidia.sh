@@ -8,7 +8,10 @@ mapfile -t kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n'
 [[ ${#kernels[@]} -eq 1 ]] || { echo "Expected exactly one base kernel" >&2; exit 1; }
 kver="${kernels[0]}"
 # Match the exact kernel embedded in the image, not the CI host's kernel.
-dnf5 -y install "kernel-devel-${kver}" akmods akmod-nvidia-open xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver
+dnf5 -y install "kernel-devel-${kver}" akmods akmod-nvidia-open \
+    xorg-x11-drv-nvidia xorg-x11-drv-nvidia-cuda xorg-x11-drv-nvidia-cuda-libs.x86_64 \
+    xorg-x11-drv-nvidia-libs.x86_64 xorg-x11-drv-nvidia-libs.i686 libva-nvidia-driver \
+    kmod openssl python3 gzip xz zstd
 # Never silently move to a kernel other than the kernel chosen by the base.
 mapfile -t installed_kernels < <(rpm -q kernel-core --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n')
 [[ ${#installed_kernels[@]} -eq 1 && "${installed_kernels[0]}" == "$kver" ]] || { echo "Kernel changed while installing NVIDIA build dependencies" >&2; exit 1; }
