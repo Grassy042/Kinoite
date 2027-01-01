@@ -8,15 +8,23 @@ python3 /usr/libexec/kinoite/brand-image.py
 # explicitly. User-local settings retain precedence. Keep version from OS.
 config=/etc/xdg/kcm-about-distrorc
 mkdir -p /etc/xdg
-kwriteconfig6 --file "$config" --group General --key Name "Personal Kinoite"
-kwriteconfig6 --file "$config" --group General --key LogoPath "/usr/share/pixmaps/fedora-remix-logos/Fedora-Remix-Transparent-Blue.png"
-kwriteconfig6 --file "$config" --group General --key Variant "KDE Plasma"
+kwriteconfig6 --file "$config" --group General --key Name "Fedora Kinoite"
+kwriteconfig6 --file "$config" --group General --key LogoPath "/usr/share/kinoite/branding/kinoite-wordmark.svg"
+kwriteconfig6 --file "$config" --group General --key Variant "Custom Remix"
 kwriteconfig6 --file "$config" --group General --key UseOSReleaseVersion false
 # Remove a downstream fixed version if supplied; KInfoCenter will use VERSION_ID.
 kwriteconfig6 --file "$config" --group General --key Version --delete
 kwriteconfig6 --file "$config" --group General --key Website "https://github.com/Grassy042/Kinoite"
-test "$(kreadconfig6 --file "$config" --group General --key Name)" = "Personal Kinoite"
+test "$(kreadconfig6 --file "$config" --group General --key Name)" = "Fedora Kinoite"
+test "$(kreadconfig6 --file "$config" --group General --key Variant)" = "Custom Remix"
+test "$(kreadconfig6 --file "$config" --group General --key LogoPath)" = "/usr/share/kinoite/branding/kinoite-wordmark.svg"
 test -s /usr/share/icons/hicolor/scalable/apps/personal-kinoite.svg
+test -s /usr/share/icons/hicolor/scalable/apps/kinoite-remix.svg
+# Check the packaged Fastfetch logo exists before publishing. Defaults are
+# seeded only for new users, never written to an existing home.
+logos="$(fastfetch --list-logos)"
+grep -Fi 'Fedora-Kinoite' <<<"$logos"
+python3 -m json.tool /etc/skel/.config/fastfetch/config.jsonc >/dev/null
 # Refresh the hicolor cache after altering only desktop aliases.
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t /usr/share/icons/hicolor

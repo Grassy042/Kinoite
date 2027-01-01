@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Build-time desktop branding; no runtime migration or deployment changes."""
-import base64
 from pathlib import Path
 import re
 import shlex
-import struct
+import xml.etree.ElementTree as ET
 
-LOGO = "/usr/share/pixmaps/fedora-remix-logos/Fedora-Remix-Transparent-Blue.png"
+ASSET_DIR = "/usr/share/kinoite/branding"
+WORDMARK = "kinoite-wordmark.svg"
+SYMBOL = "kinoite-symbol.svg"
+LAUNCHER = "kinoite-launcher.svg"
+SYSTEM_ICON_NAME = "kinoite-remix"
 ICON_NAME = "personal-kinoite"
 ICON_DIR = "/usr/share/icons/hicolor/scalable"
 # Only the known legacy generic desktop icons, not Plymouth or installer artwork.
@@ -19,10 +22,10 @@ def update_os_release(text):
     if len(version) != 1 or not re.fullmatch(r"[0-9]+", version[0]):
         raise ValueError("Unexpected VERSION_ID; refusing to change branding")
     updates = {
-        "NAME": '"Personal Kinoite"',
-        "PRETTY_NAME": f'"Personal Kinoite {version[0]}"',
-        "VARIANT": '"KDE Plasma"',
-        "LOGO": ICON_NAME,
+        "NAME": '"Fedora Kinoite"',
+        "PRETTY_NAME": f'"Fedora Kinoite {version[0]}"',
+        "VARIANT": '"Custom Remix"',
+        "LOGO": SYSTEM_ICON_NAME,
         "HOME_URL": '"https://github.com/Grassy042/Kinoite"',
         "DOCUMENTATION_URL": '"https://github.com/Grassy042/Kinoite/tree/development/docs"',
         "BUG_REPORT_URL": '"https://github.com/Grassy042/Kinoite/issues"',
@@ -37,21 +40,24 @@ def update_os_release(text):
     return text, version[0]
 
 
-def logo_svg(png):
-    # Embed the ORIGINAL packaged mark unchanged, with its intrinsic ratio.
-    # SVG wrapper lets the existing scalable icon names stay valid in Qt.
-    if png[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
-        raise ValueError("Expected a PNG Fedora Remix logo")
-    width, height = struct.unpack(">II", png[16:24])
-    if not (0 < width <= 4096 and 0 < height <= 4096):
-        raise ValueError("Unexpected logo dimensions")
-    encoded = base64.b64encode(png).decode("ascii")
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
-        f'width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
-        f'<image width="{width}" height="{height}" preserveAspectRatio="xMidYMid meet" '
-        f'xlink:href="data:image/png;base64,{encoded}"/></svg>\n'
-    )
+def read_svg(path):
+    # Only self-contained vector artwork; no raster embeds, external
+    # resources, script, foreign objects or font references.
+    svg = path.read_text(encoding="utf-8")
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    if root.tag != ns + "svg" or not root.get("viewBox"):
+        raise ValueError(f"Invalid SVG: {path}")
+    allowed = {"svg", "g", "path", "defs", "metadata", "title", "desc"}
+    for item in root.iter():
+        if item.tag.startswith(ns) and item.tag[len(ns):] not in allowed:
+            raise ValueError(f"Unexpected SVG element in {path}: {item.tag}")
+        if any(key.rsplit("}", 1)[-1].lower().startswith("on")
+               or key.rsplit("}", 1)[-1] == "href" for key in item.attrib):
+            raise ValueError(f"Unexpected SVG reference in {path}")
+    if not root.findall(".//" + ns + "path"):
+        raise ValueError(f"No vector paths in {path}")
+    return svg
 
 
 def write_icon(path, svg):
@@ -69,7 +75,10 @@ def brand(root=Path("/")):
 
     os_release = at("/usr/lib/os-release")
     updated, version = update_os_release(os_release.read_text())
-    svg = logo_svg(at(LOGO).read_bytes())
+    read_svg(at(f"{ASSET_DIR}/{WORDMARK}"))
+    symbol = read_svg(at(f"{ASSET_DIR}/{SYMBOL}"))
+    svg = read_svg(at(f"{ASSET_DIR}/{LAUNCHER}"))
+    write_icon(at(f"{ICON_DIR}/apps/{SYSTEM_ICON_NAME}.svg"), symbol)
 
     write_icon(at(f"{ICON_DIR}/apps/{ICON_NAME}.svg"), svg)
     # The old account may have saved start-here or fedora-logo-icon; map only

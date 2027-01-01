@@ -1,31 +1,50 @@
-# Build 5.1: desktop branding
+# Build 5.2: desktop branding and stock boot splash
 
-Personal Kinoite is an unofficial, independently modified Fedora-based image,
-not an official Fedora product. Use the unmodified **Fedora Remix** secondary
-mark shipped in the Fedora 45 `fedora-remix-logos` RPM, not `fedora-logos`
-(the official product mark is not intended for redistribution with modified
-software). Fedora and Fedora Remix are trademarks of Red Hat, Inc. Personal
-Kinoite is not affiliated with, endorsed or sponsored by Red Hat or Fedora.
-See [Fedora Remix](https://fedoraproject.org/wiki/Remix) and
-[Remix design guidelines](https://fedoraproject.org/wiki/Legal/Secondary_trademark_usage_guidelines).
-The mark is not recolored, stretched, cropped or altered.
+This is an unofficial personal Fedora-based remix, not an official Fedora
+product and not affiliated with, endorsed or sponsored by Red Hat or Fedora.
+Fedora, Fedora Remix and the Fedora Kinoite marks are subject to Red Hat's
+[trademark guidelines](https://docs.fedoraproject.org/en-US/legal/trademarks/).
+The supplied Kinoite artwork and requested display name are for personal
+development testing. Do not promote this official-looking branding to a
+public release without checking the applicable artwork license and obtaining
+any necessary trademark permission; otherwise restore the packaged Fedora
+Remix secondary mark and a distinct remix name. See
+[Fedora Remix](https://fedoraproject.org/wiki/Remix).
+The packaged Fedora Remix assets remain installed. User-supplied SVGs are
+retained unchanged in /usr/share/kinoite/branding:
+- kinoite-wordmark.svg (Fedora_Kinoite_2021.svg): About this System.
+- kinoite-symbol.svg (fedora-kinoite-logo.svg): general OS icon.
+- kinoite-launcher.svg (fedora-kinoite-logo-padding.svg): padded launcher.
+See the community [Kinoite logo for Kickoff discussion](https://discussion.fedoraproject.org/t/kinoite-logo-for-kickoff/107398)
+for context on the standalone artwork. The supplied files are not a grant
+of trademark permission.
 
-- The OS display fields are NAME=Personal Kinoite, PRETTY_NAME=Personal
-  Kinoite 45, VARIANT=KDE Plasma, LOGO=personal-kinoite. VERSION_ID is read,
+- The cosmetic display fields are NAME=Fedora Kinoite, PRETTY_NAME=Fedora
+  Kinoite 45, VARIANT=Custom Remix, LOGO=kinoite-remix. VERSION_ID is read,
   never changed. ID, ID_LIKE, VARIANT_ID, PLATFORM_ID, version/build fields
-  and underlying deployment names are untouched.
-- About this System reads Name, LogoPath and Variant from kcm-about-distrorc
-  before os-release; image-level XDG defaults select the packaged Remix mark
-  and VERSION_ID. User-local overrides still take priority.
-- The normal new-account panel uses the named personal-kinoite icon and the
-  same packaged mark. Existing panels using the inherited start-here or
-  fedora-logo-icon aliases should also display the new icon after logging out
-  and back in, or rebooting. No home-directory configuration is rewritten.
-  Users who explicitly chose a different icon retain it. The aliases are
-  replaced only at the known hicolor desktop paths, not boot or installer
-  artwork. A wide Remix wordmark may appear small in the panel.
-- BGRT, EFI, LUKS, image versions, repositories, Secure Boot signing,
-  update/download mechanics, stateroot, and rollback are unchanged.
+  and deployment names remain unchanged.
+- About this System reads Name, LogoPath and Variant from kcm-about-distrorc.
+  It appends VERSION_ID. The supplied transparent horizontal vector logo
+  is retained unchanged; check dark and light theme contrast on a real
+  desktop. User-local settings and locally modified /etc overrides can
+  still take precedence.
+- New-account panels use the existing personal-kinoite icon name, now
+  pointing to the padded K SVG. Prior panels using that name or inherited
+  start-here/fedora-logo-icon aliases also benefit without editing their
+  home config. Explicitly customized launcher icons are respected.
+- New accounts get Fastfetch's builtin Fedora-Kinoite logo through
+  /etc/skel/.config/fastfetch/config.jsonc; existing accounts keep their
+  settings. The OS name is read from os-release.
+- OCI descriptions identify both builds as unofficial; image names, tags,
+  numeric OCI version stamping, signing, and update mechanics are unchanged.
+- Stock Plymouth: both images select bgrt, verify the RPM-owned theme
+  files and check the stock flags, spinner images and two-step plugin in
+  each initramfs. No position, animation, firmware logo, watermark or
+  other theme assets are replaced. Firmware supplies the vendor image and
+  coordinates; if absent or invalid, Plymouth uses its stock fallback.
+  The actual appearance requires a boot test; a VM may show its virtual
+  firmware logo instead of a physical vendor. EFI, LUKS and TPM policy
+  are unchanged.
 
 ## Discover: why the update still displays default and Unknown
 
@@ -53,10 +72,16 @@ KInfoCenter source:
 
 ## VM test after updating and rebooting
 
-- Open About this System: expect Personal Kinoite 45, KDE Plasma and the
-  Remix mark; verify the repository link and no inherited hot dog.
+- Open About this System: expect Fedora Kinoite 45, Custom Remix and the
+  full Kinoite vector mark; verify the repository link and no inherited hot dog.
 - Check the launcher on both the existing and a newly created account;
-  verify the four pins, dark theme, terminal and audio preferences.
+  verify the four pins (no Firefox), dark theme, terminal and audio preferences.
+- In light and dark themes, check logo readability. Existing users who prefer
+  the new Fastfetch logo can run fastfetch -l Fedora-Kinoite.
+- Run plymouth-set-default-theme (expect bgrt) and sudo lsinitrd /usr/lib/modules/$(uname -r)/initramfs.img.
+  Observe boot and LUKS prompt in a VM; then on real EFI hardware check the
+  vendor logo, spinner placement and fallback. Avoid testing by changing
+  kernel arguments or firmware keys merely for cosmetics.
 - Run `cat /usr/lib/os-release`, `cat /etc/os-release`, `rpm-ostree status`
   and `sudo bootc status`. Compare the previous stateroot, image reference
   and signature policy. Do not run any stateroot migration.
@@ -65,3 +90,14 @@ KInfoCenter source:
 - Recheck an actual image update and rollback before release. The
   standard and NVIDIA recipes both use this script; verify Secure Boot
   and GPU behavior as normal.
+
+
+## Build 6 (not part of 5.2)
+
+Produce and validate both standalone ISOs, resolve inherited Sway installer
+branding where supported, and investigate interactive installer-assisted
+NVIDIA MOK enrollment before graphical boot. Guide TPM LUKS enrollment only
+after the intended MOK/Secure Boot policy is finalized, retaining a tested
+recovery passphrase. Skip enrollment when already completed, do not enroll
+unexpected certificates, and keep the hardware-neutral path free of NVIDIA
+MOK requests. Test fresh install, update, rollback and recovery before main.

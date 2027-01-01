@@ -38,6 +38,13 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Validate desktop branding and panel defaults
+        run: |
+          python3 tests/build51-branding.test.py
+          node tests/build5-panel.test.js
+          bash -n files/scripts/branding.sh
+          bash -n files/scripts/plymouth.sh
+          bash -n files/scripts/initramfs.sh
       - name: Stamp numeric image version for Discover
         run: bash scripts/stamp-image-version.sh
       # the build is fully handled by the reusable github action
@@ -85,6 +92,14 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Validate desktop branding and panel defaults
+        if: steps.mok.outputs.ready == 'true'
+        run: |
+          python3 tests/build51-branding.test.py
+          node tests/build5-panel.test.js
+          bash -n files/scripts/branding.sh
+          bash -n files/scripts/plymouth.sh
+          bash -n files/scripts/initramfs.sh
       - name: Stamp numeric image version for Discover
         if: steps.mok.outputs.ready == 'true'
         run: bash scripts/stamp-image-version.sh

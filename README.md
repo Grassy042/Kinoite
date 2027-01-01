@@ -2,7 +2,7 @@
 
 A personal Fedora KDE Atomic desktop image, managed declaratively with BlueBuild, bootc and GitHub Actions. The base is the Fedora Atomic Desktops SIG's KDE Remix preview (Fedora 45), **not** Aurora, Bazzite or Universal Blue. Its upstream status is preview, so test it and monitor Fedora's migration to official bootable desktop containers. Keep native KDE Discover and Konsole.
 
-This is an unofficial modified Fedora-based image, not endorsed by Red Hat or the Fedora Project. Fedora and Fedora Remix are trademarks of Red Hat, Inc. The desktop uses the packaged Fedora Remix secondary mark.
+This is an unofficial modified Fedora-based image, not endorsed by Red Hat or the Fedora Project. Fedora and Fedora Remix are trademarks of Red Hat, Inc. The development desktop tests user-supplied Kinoite branding; see [branding and trademark caveats](docs/BRANDING.md) before public release.
 
 ## Development status
 
@@ -24,7 +24,7 @@ The pinned G502 Hub release is installed with upstream device permission rules. 
 - [Standalone offline ISO and VM tests](docs/INSTALLATION.md)
 - [Image signing, NVIDIA MOK, TPM and disk encryption](docs/SECURITY.md)
 - [Desktop, terminal, audio and Waywallen personalization](docs/PERSONALIZATION.md)
-- [Build 5.1 branding and Discover limitations](docs/BRANDING.md)
+- [Build 5.2 branding and Discover limitations](docs/BRANDING.md)
 - [Guarded Fedora 45 root mount migration](docs/FILESYSTEM.md)
 
 Verify any published image before use:

@@ -74,4 +74,4 @@ Check an existing user's layout, shell settings and audio config remain intact
 after updating. The new-user test is separate from the NVIDIA/Secure Boot,
 TPM and Snapper regression tests in the other documentation.
 
-See [Build 5.1 branding and Discover limitations](BRANDING.md) for the desktop branding regression checklist.
+See [Build 5.2 branding and Discover limitations](BRANDING.md) for the desktop branding regression checklist.
