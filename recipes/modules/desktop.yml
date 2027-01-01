@@ -5,6 +5,7 @@ install:
   packages:
     - konsole
     - plasma-lookandfeel-fedora
+    - fedora-remix-logos
     - plasma-discover
     - plasma-discover-flatpak
     - plasma-discover-rpm-ostree

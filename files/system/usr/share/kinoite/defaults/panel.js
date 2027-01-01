@@ -21,7 +21,7 @@
 
         for (const launcher of panel.widgets("org.kde.plasma.kickoff")) {
             launcher.currentConfigGroup = ["General"];
-            launcher.writeConfig("icon", "start-here");
+            launcher.writeConfig("icon", "personal-kinoite");
             launcher.writeConfig("systemFavorites", ["suspend", "hibernate", "reboot", "shutdown"]);
         }
         for (const clock of panel.widgets("org.kde.plasma.digitalclock")) {

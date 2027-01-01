@@ -27,7 +27,7 @@ assert.deepEqual(recorded["org.kde.plasma.icontasks/General/launchers"], [
     "applications:steam.desktop",
     "applications:com.discordapp.Discord.desktop"
 ]);
-assert.equal(recorded["org.kde.plasma.kickoff/General/icon"], "start-here");
+assert.equal(recorded["org.kde.plasma.kickoff/General/icon"], "personal-kinoite");
 assert.deepEqual(recorded["org.kde.plasma.kickoff/General/systemFavorites"], ["suspend", "hibernate", "reboot", "shutdown"]);
 assert.equal(recorded["org.kde.plasma.digitalclock/Appearance/fontWeight"], 400);
 assert.equal(recorded["org.kde.plasma.digitalclock/Appearance/use24hFormat"], 2);

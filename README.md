@@ -2,6 +2,8 @@
 
 A personal Fedora KDE Atomic desktop image, managed declaratively with BlueBuild, bootc and GitHub Actions. The base is the Fedora Atomic Desktops SIG's KDE Remix preview (Fedora 45), **not** Aurora, Bazzite or Universal Blue. Its upstream status is preview, so test it and monitor Fedora's migration to official bootable desktop containers. Keep native KDE Discover and Konsole.
 
+This is an unofficial modified Fedora-based image, not endorsed by Red Hat or the Fedora Project. Fedora and Fedora Remix are trademarks of Red Hat, Inc. The desktop uses the packaged Fedora Remix secondary mark.
+
 ## Development status
 
 `main` is the original template until the development image is proven; this branch builds a separate testing image:
@@ -22,6 +24,7 @@ The pinned G502 Hub release is installed with upstream device permission rules. 
 - [Standalone offline ISO and VM tests](docs/INSTALLATION.md)
 - [Image signing, NVIDIA MOK, TPM and disk encryption](docs/SECURITY.md)
 - [Desktop, terminal, audio and Waywallen personalization](docs/PERSONALIZATION.md)
+- [Build 5.1 branding and Discover limitations](docs/BRANDING.md)
 - [Guarded Fedora 45 root mount migration](docs/FILESYSTEM.md)
 
 Verify any published image before use:
@@ -32,4 +35,4 @@ cosign verify --key cosign.pub ghcr.io/grassy042/kinoite-testing:br-development-
 
 A successful VM install has confirmed the baseline image, LUKS2/TPM2 unlock, signed bootc switch, native packages and the default system Flatpaks. A distinct signed image update, TPM unlock after the update, G502 Hub launcher icon, and automatic home Snapper retention/timers have also passed the VM test. Discover update detection and graphical installation, and manual home snapshot creation have passed. Rollback boot and snapshot restore still need testing.
 
-Updates: `sudo bootc upgrade`, then reboot. Discover manages Flatpaks and uses its rpm-ostree backend to inspect OCI version labels via skopeo. CI stamps both OCI version labels with a numeric UTC build version (`45.YYYYMMDD.HHMMSS`) instead of inheriting the base image version. For local builds, run `bash scripts/stamp-image-version.sh` before BlueBuild. Discover successfully detected and staged a new image in the VM. Its native backend uses the OSTree stateroot name (often `default`) for the update title and a hardcoded icon; branding improves os-release and OCI metadata without renaming the deployed stateroot or patching KDE. Do not layer RPMs on the host. All system-level additions go in the appropriate recipe module.
+Updates: `sudo bootc upgrade`, then reboot. Discover manages Flatpaks and uses its rpm-ostree backend to inspect OCI version labels via skopeo. CI stamps both OCI version labels with a numeric UTC build version (`45.YYYYMMDD.HHMMSS`) instead of inheriting the base image version. For local builds, run `bash scripts/stamp-image-version.sh` before BlueBuild. Discover successfully detected and staged a new image in the VM. Its native backend uses the OSTree stateroot name (often `default`) for the update title and a hardcoded icon and unknown size; branding improves os-release and OCI metadata without renaming the deployed stateroot or patching KDE. Do not layer RPMs on the host. All system-level additions go in the appropriate recipe module.

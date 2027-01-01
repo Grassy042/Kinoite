@@ -1,29 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Cosmetic metadata only. Keep Fedora ID, major version, platform, repo and
-# OSTree stateroot unchanged. Existing installations merge /etc on upgrade.
-python3 - <<'PY'
-from pathlib import Path
-import re
-path = Path("/usr/lib/os-release")
-text = path.read_text()
-updates = {
-    "PRETTY_NAME": '"Personal Kinoite (Fedora Linux 45)"',
-    "VARIANT": '"Personal Kinoite"',
-    "HOME_URL": '"https://github.com/Grassy042/Kinoite"',
-    "DOCUMENTATION_URL": '"https://github.com/Grassy042/Kinoite/tree/development/docs"',
-    "BUG_REPORT_URL": '"https://github.com/Grassy042/Kinoite/issues"',
-}
-for key, value in updates.items():
-    pattern = rf"(?m)^{re.escape(key)}=.*$"
-    text, count = re.subn(pattern, lambda _: f"{key}={value}", text)
-    if count == 0:
-        text = text.rstrip("\n") + f"\n{key}={value}\n"
-    elif count != 1:
-        raise SystemExit(f"Duplicate os-release key: {key}")
-path.write_text(text)
-PY
-# /etc/os-release is normally a symlink; update a regular build-time copy too.
-if [[ -f /etc/os-release && ! -L /etc/os-release ]]; then
-    cp /usr/lib/os-release /etc/os-release
+# Build-time cosmetic metadata only; no deployment, image reference, repo,
+# signing, kernel, or user configuration changes.
+python3 /usr/libexec/kinoite/brand-image.py
+
+# KInfoCenter prefers its own config over os-release, so set the image defaults
+# explicitly. User-local settings retain precedence. Keep version from OS.
+config=/etc/xdg/kcm-about-distrorc
+mkdir -p /etc/xdg
+kwriteconfig6 --file "$config" --group General --key Name "Personal Kinoite"
+kwriteconfig6 --file "$config" --group General --key LogoPath "/usr/share/pixmaps/fedora-remix-logos/Fedora-Remix-Transparent-Blue.png"
+kwriteconfig6 --file "$config" --group General --key Variant "KDE Plasma"
+kwriteconfig6 --file "$config" --group General --key UseOSReleaseVersion false
+# Remove a downstream fixed version if supplied; KInfoCenter will use VERSION_ID.
+kwriteconfig6 --file "$config" --group General --key Version --delete
+kwriteconfig6 --file "$config" --group General --key Website "https://github.com/Grassy042/Kinoite"
+test "$(kreadconfig6 --file "$config" --group General --key Name)" = "Personal Kinoite"
+test -s /usr/share/icons/hicolor/scalable/apps/personal-kinoite.svg
+# Refresh the hicolor cache after altering only desktop aliases.
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor
 fi
