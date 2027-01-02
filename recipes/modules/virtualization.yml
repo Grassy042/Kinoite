@@ -6,6 +6,10 @@ install:
     - virt-manager
     - qemu-kvm
     - libvirt-daemon-kvm
+    - libvirt-client
+    - libvirt-daemon-driver-qemu
+    - libvirt-daemon-driver-network
+    - libvirt-daemon-driver-storage-core
     - libvirt-daemon-config-network
     - edk2-ovmf
     - swtpm

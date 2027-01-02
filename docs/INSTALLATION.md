@@ -1,4 +1,4 @@
-# Build 6.2 release candidate: standalone installation
+# Build 6.3 release candidate: standalone installation
 
 Development image references:
 - Standard: `ghcr.io/grassy042/kinoite-testing:br-development-45`
@@ -10,14 +10,23 @@ tests pass. Back up all important data before repartitioning.
 
 ## Generate both offline ISOs
 
-On the Fedora build PC, check out development. Install Cosign
+On a mutable Fedora build PC, check out development. Install the host tools and, if VM testing on this PC, the full virtualization group:
+
+```bash
+sudo dnf install skopeo podman openssl
+sudo dnf install @virtualization edk2-ovmf swtpm swtpm-tools
+sudo systemctl enable --now virtqemud.socket virtnetworkd.socket virtstoraged.socket virtlogd.socket virtlockd.socket
+virsh -c qemu:///system list --all
+```
+
+Install Cosign
 ([official Sigstore installation guide](https://docs.sigstore.dev/cosign/system_config/installation/)),
 Skopeo, Podman and OpenSSL, and ensure enough disk space. The helper prints
 missing dependencies and progress instead of exiting silently. BlueBuild CLI
 is no longer required for generating an ISO; the helper invokes the same
 underlying [build-container-installer](https://github.com/JasonN3/build-container-installer/tree/v1.5.0)
 directly with its Kinoite variant and explicit certificate configuration.
-Use the trusted repository `cosign.pub`. Wait until the desired Build 6.2 image job has published successfully before running the matching command:
+Use the trusted repository `cosign.pub`. Wait until the desired Build 6.3 image job has published successfully before running the matching command:
 
 ```bash
 git switch development
@@ -32,7 +41,7 @@ trusted builder on your build PC. Anaconda retains the stock Kinoite variant.
 No custom installer binaries, PLM modifications or automatic partitioning.
 
 The script verifies the source image digest against the repository's public
-Cosign key, checks the signed image milestone (6.2) and version label, checks for tag changes around the build,
+Cosign key, checks the signed image milestone (6.3) and version label, checks for tag changes around the build,
 and writes versioned ISO files, a SHA-256 checksum and a source manifest
 (`.image`) to `output/`. For NVIDIA, it also exports a **public** certificate
 sidecar from the verified OCI image. If the original public MOK is present
@@ -110,6 +119,9 @@ stores a password, guesses a disk, or deletes an existing LUKS slot.
   attempting any replacement enrollment.
 
 ## Acceptance tests (before main)
+
+See [RELEASE.md](RELEASE.md) for the release gate, including the libvirt
+checks and both physical hardware variants.
 
 Use disposable Q35 VMs with UEFI/OVMF, Secure Boot, virtual TPM2, a separate
 virtual disk and a snapshot. Test both ISO variants separately.

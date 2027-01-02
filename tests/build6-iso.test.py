@@ -24,7 +24,7 @@ class ISO(unittest.TestCase):
         self.bin.mkdir()
         mocks = {
             "skopeo": '''case "$*" in
-*io.github.grassy042.kinoite.build*) echo "${MILESTONE:-6.2}";;
+*io.github.grassy042.kinoite.build*) echo "${MILESTONE:-6.3}";;
 *Labels*) echo 45.20270101.123456;;
 *) if [[ -f "$MOCK/moved" ]]; then echo "sha256:$(printf '%064d' 0)"; else echo "$DIGEST"; fi;;
 esac''',
@@ -83,7 +83,7 @@ esac''',
 
     def test_unverified_or_moved_tag(self):
         self.assertNotEqual(self.run_iso("standard", FAIL_SIGN="yes").returncode, 0)
-        self.assertNotEqual(self.run_iso("standard", MILESTONE="6.1").returncode, 0)
+        self.assertNotEqual(self.run_iso("standard", MILESTONE="6.2").returncode, 0)
         self.assertNotEqual(self.run_iso("standard", MOVE_TAG="yes").returncode, 0)
         self.assertEqual(list(self.out.glob("*.iso")), [])
 

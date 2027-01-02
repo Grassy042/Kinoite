@@ -99,7 +99,11 @@ KInfoCenter source:
   and GPU behavior as normal.
 
 
-## Build 6.2 installer acceptance
+## Build 6.3 installer acceptance
+
+The first-run user-creation environment on a fresh standard VM showed the
+stock KDE splash. This is acceptable; no changes to PLM, first-run account
+creation or the upstream splash code are needed. Discover remains stock.
 
 Generate both standalone ISOs with the Kinoite variant and validate their
 Anaconda branding. The NVIDIA ISO requests the verified project MOK and the standard ISO requests none. Firmware confirmation remains manual; integrated custom Anaconda UI is not needed. Guide TPM LUKS enrollment only
