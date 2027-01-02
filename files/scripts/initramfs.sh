@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; echo "initramfs.sh: line $LINENO failed (exit $rc)" >&2; exit "$rc"' ERR
 # Rebuild generic, image-owned initramfs; never use a CI runner's hardware or disk paths.
 # This is based on Fedora bootc's generic dracut configuration.
 install -d /usr/lib/dracut/dracut.conf.d
 cat >/usr/lib/dracut/dracut.conf.d/49-kinoite-tpm2.conf <<'EOF'
 hostonly=no
-add_dracutmodules+=" tpm2-tss crypt plymouth "
+add_dracutmodules+=" tpm2-tss crypt plymouth zz-kinoite-nss "
 # Fedora bootc tier-0 workaround (RHEL-49590): image-mode account maps
-# reside in /usr/lib, not just /etc. Include the NSS resolver as well.
-install_items+=" /usr/lib/passwd /usr/lib/group /usr/lib64/libnss_altfiles.so.2 /etc/nsswitch.conf "
+# reside in /usr/lib, not just /etc. Keep the vendor maps and NSS resolver;
+# zz-kinoite-nss fills the early /etc/group without altering the installed OS.
+install_items+=" /usr/lib/passwd /usr/lib/group /usr/lib64/libnss_altfiles.so.2 "
 EOF
 test -s /usr/lib/passwd
 test -s /usr/lib/group
@@ -23,27 +25,43 @@ for kver in "${kernels[@]}"; do
     grep -Ex '[[:space:]]*tpm2-tss[[:space:]]*' <<<"$modules"
     grep -Ex '[[:space:]]*plymouth[[:space:]]*' <<<"$modules"
     inventory="$(lsinitrd "/usr/lib/modules/$kver/initramfs.img")"
-    # Verify the account maps in the actual archive and that NSS can use them.
-    # Compare numeric IDs with the image's own account database, never invent IDs.
-    embedded_group="$(lsinitrd -f /usr/lib/group "/usr/lib/modules/$kver/initramfs.img")"
-    embedded_etc_group="$(lsinitrd -f /etc/group "/usr/lib/modules/$kver/initramfs.img")"
-    embedded_passwd="$(lsinitrd -f /usr/lib/passwd "/usr/lib/modules/$kver/initramfs.img")"
-    embedded_nss="$(lsinitrd -f /etc/nsswitch.conf "/usr/lib/modules/$kver/initramfs.img")"
-    test -n "$embedded_passwd"
-    grep -E '^group:[[:space:]].*\baltfiles\b' <<<"$embedded_nss"
-    grep -E '^passwd:[[:space:]].*\baltfiles\b' <<<"$embedded_nss"
-    grep -F 'usr/lib64/libnss_altfiles.so.2' <<<"$inventory"
-    for group in audio disk kvm utmp clock tty kmem input video render sgx lp; do
-        gid="$(getent group "$group" | cut -d: -f3)" ||
-            { echo "Image NSS cannot resolve required group: $group" >&2; exit 1; }
-        [[ "$gid" =~ ^[0-9]+$ ]]
-        # Check both sources and reject conflicting IDs rather than just names.
-        printf '%s\n%s\n' "$embedded_group" "$embedded_etc_group" |
-            awk -F: -v name="$group" -v gid="$gid" '
-                $1 == name { if ($3 != gid) bad=1; else found=1 }
-                END { exit !(found && !bad) }' ||
-            { echo "Missing or mismatched initramfs group: $group ($gid)" >&2; exit 1; }
+    grep -Ex '[[:space:]]*zz-kinoite-nss[[:space:]]*' <<<"$modules"
+    # Use the final archive, not the host's NSS configuration. A files-only
+    # initramfs NSS stack is valid, provided it resolves the correct GIDs.
+    image="/usr/lib/modules/$kver/initramfs.img"
+    checkroot="$(mktemp -d)"
+    trap 'rm -rf -- "$checkroot"' EXIT
+    echo "Unpacking $kver initramfs for early-boot NSS validation"
+    (cd "$checkroot"; lsinitrd --unpack "$image")
+    for file in usr/lib/passwd usr/lib/group etc/group; do
+        [[ -s "$checkroot/$file" ]] || {
+            echo "Initramfs is missing account map: $file" >&2; exit 1;
+        }
     done
+    for group in audio disk kvm utmp clock tty kmem input video render sgx lp; do
+        entry="$(getent group "$group")"
+        IFS=: read -r _ _ gid _ <<<"$entry"
+        [[ "$gid" =~ ^[0-9]+$ ]]
+        for source in files default; do
+            if [[ "$source" == files ]]; then
+                args=(-s files)
+            else
+                args=()
+            fi
+            if ! entry="$(chroot "$checkroot" /usr/bin/getent "${args[@]}" group "$group")"; then
+                echo "Initramfs NSS ($source) cannot resolve $group" >&2
+                exit 1
+            fi
+            IFS=: read -r name _ actual _ <<<"$entry"
+            if [[ "$name" != "$group" || "$actual" != "$gid" ]]; then
+                echo "Initramfs NSS ($source) GID mismatch for $group: expected $gid, got $actual" >&2
+                exit 1
+            fi
+        done
+        echo "Verified early-boot group $group ($gid)"
+    done
+    rm -rf -- "$checkroot"
+    trap - EXIT
     grep -F 'usr/share/plymouth/themes/kinoite-bgrt/kinoite-bgrt.plymouth' <<<"$inventory"
     grep -F 'usr/share/plymouth/themes/kinoite-bgrt/watermark.png' <<<"$inventory"
     # Check the stock spinner artwork and rendering plugin after every rebuild,

@@ -64,5 +64,52 @@ esac''',
         self.assertIn("verify-nvidia.sh", (ROOT / "recipes/modules/nvidia.yml").read_text())
 
 
+class InitramfsGroups(unittest.TestCase):
+    groups = ("audio", "disk", "kvm", "utmp", "clock", "tty", "kmem",
+              "input", "video", "render", "sgx", "lp")
+
+    def run_module(self, initial, missing=""):
+        module = ROOT / "files/system/usr/lib/dracut/modules.d/99zz-kinoite-nss/module-setup.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc").mkdir()
+            target = root / "etc/group"
+            target.write_text(initial)
+            mock = root / "getent"
+            cases = "\n".join(f'{name}) echo "{name}:x:{i+100}:builduser";;'
+                                for i, name in enumerate(self.groups))
+            mock.write_text('#!/bin/bash\n[[ "$2" != "$MISSING" ]] || exit 2\n'
+                            'case "$2" in\n' + cases + '\n*) exit 2;;\nesac\n')
+            mock.chmod(0o755)
+            result = subprocess.run(["bash", "-c", 'dfatal() { echo "$*" >&2; }; '
+                                     'inst_multiple() { :; }; source "$1"; install && install',
+                                     "_", str(module)],
+                                    env=dict(os.environ, PATH=f"{root}:{os.environ['PATH']}",
+                                             initdir=str(root), MISSING=missing),
+                                    text=True, capture_output=True)
+            return result, target.read_text()
+
+    def test_missing_groups_are_added_once_without_members(self):
+        result, content = self.run_module("root:x:0:\naudio:x:100:\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(content.splitlines()[0], "root:x:0:")
+        for i, name in enumerate(self.groups):
+            self.assertEqual(content.splitlines().count(f"{name}:x:{i+100}:"), 1)
+        self.assertNotIn("builduser", content)
+
+    def test_conflicting_or_missing_group_fails_closed(self):
+        for initial, missing in (("audio:x:999:\n", ""), ("root:x:0:\n", "disk")):
+            with self.subTest(initial=initial, missing=missing):
+                result, _ = self.run_module(initial, missing)
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_final_archive_lookup_is_required(self):
+        script = (ROOT / "files/scripts/initramfs.sh").read_text()
+        self.assertIn("zz-kinoite-nss", script)
+        self.assertIn('lsinitrd --unpack "$image"', script)
+        self.assertIn('chroot "$checkroot" /usr/bin/getent', script)
+        self.assertIn('args=(-s files)', script)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -69,7 +69,11 @@ official Fedora endorsement. No downstream Discover patch is planned.
 - [ ] Early boot no longer reports unknown groups from tmpfiles/udev.
   The shared initramfs build includes Fedora bootc's
   [altfiles approach](https://forge.fedoraproject.org/iot/base-images/src/commit/c80884c45d655ae6d4b8bed0076c851c312e8a6f/minimal/initramfs.yaml)
-  (RHEL-49590), and verifies the embedded NSS maps and numeric IDs.
+  (RHEL-49590). A late dracut module also fills the early /etc/group
+  from image-resolved system IDs, preserving existing entries. Validation
+  checks real NSS lookups inside the extracted archive instead of assuming
+  that its nsswitch.conf matches the installed system. No installed group
+  database or permissions are modified.
   Re-evaluate this workaround when the Fedora base supplies it by default.
 - [ ] Verify boot flag, boot menu and manual rollback. The observed
   grub-boot-success user service fails to write on a read-only /boot.
