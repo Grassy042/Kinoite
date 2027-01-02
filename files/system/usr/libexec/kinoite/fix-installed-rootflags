@@ -66,9 +66,10 @@ def mounted(path):
 
 def verify_mounts(physical, deployment, source):
     expected = source.lower()
+    deployment_mount = mounted(deployment)
     for mount, root_predicate in (
         (mounted(physical), lambda r: r == "/root"),
-        (mounted(deployment), lambda r: r.startswith("/root/ostree/deploy/"))):
+        (deployment_mount, lambda r: r.startswith("/root/ostree/deploy/"))):
         if (len(mount) != 3 or mount[0] != "btrfs"
                 or ("UUID=" + mount[1]).lower() != expected
                 or not root_predicate(mount[2])):
@@ -77,6 +78,29 @@ def verify_mounts(physical, deployment, source):
         raise ValueError("Physical and deployment boot mounts differ")
     if not (physical / "ostree/repo/config").is_file():
         raise ValueError("Physical OSTree repository missing")
+    # The FSROOT reported by findmnt is relative to the Btrfs filesystem;
+    # /mnt/sysimage itself is the /root subvolume.
+    target = physical / deployment_mount[2].removeprefix("/root/")
+    if not target.is_dir() or not target.samefile(deployment):
+        raise ValueError("Deployment mount does not match the physical deployment directory")
+    return target.resolve(strict=True)
+
+
+def verify_boot_reference(physical, args, expected):
+    """Resolve the OSTree boot-version symlink, not just the textual argument."""
+    refs = [a.removeprefix("ostree=") for a in args if a.startswith("ostree=")]
+    if len(refs) != 1 or not re.fullmatch(
+            r"/ostree/boot\.[01]/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*/[a-f0-9]{64}/[0-9]+", refs[0]):
+        raise ValueError("Unexpected OSTree boot reference")
+    resolved = (physical / refs[0].lstrip("/")).resolve(strict=True)
+    if resolved != expected:
+        raise ValueError("OSTree boot reference does not resolve to the mounted deployment")
+
+
+def other_args(args):
+    # OSTree owns ostree= and may swap boot.0/boot.1 during set-kargs.
+    # Only that verified reference and the requested rootflags may differ.
+    return Counter(a for a in args if not a.startswith(("rootflags=", "ostree=")))
 
 
 def migrate(physical, deployment):
@@ -85,21 +109,21 @@ def migrate(physical, deployment):
         raise ValueError("Expected regular fstab")
     text = path.read_text()
     source, index, lines = root_entry(text)
-    verify_mounts(physical, deployment, source)
+    expected = verify_mounts(physical, deployment, source)
     boot = physical / "boot"
     backup = path.with_name("fstab.kinoite-installer-backup")
     if backup.exists():
         raise ValueError("Backup already exists")
     before = bls_args(boot)
     old = verify_args(before, source)
+    verify_boot_reference(physical, before, expected)
     if old == OLD:
         subprocess.run(["ostree", "admin", "instutil", "set-kargs",
                         "--sysroot=" + str(physical), "--merge",
                         "--replace=" + NEW], check=True)
     after = bls_args(boot)
-    if (verify_args(after, source) != NEW or
-            Counter(a for a in before if not a.startswith("rootflags=")) !=
-            Counter(a for a in after if not a.startswith("rootflags="))):
+    verify_boot_reference(physical, after, expected)
+    if verify_args(after, source) != NEW or other_args(before) != other_args(after):
         raise ValueError("Unable to verify rootflags and unchanged other boot arguments; fstab retained")
     if path.read_text() != text:
         raise ValueError("fstab changed unexpectedly")

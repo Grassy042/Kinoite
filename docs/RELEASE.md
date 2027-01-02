@@ -1,13 +1,13 @@
-# Build 6.3 — release candidate gate
+# Build 6.3.1 — release candidate gate
 
 Development only. No stable tags, release or main merge yet. Keep both
 development image references and the existing Cosign and NVIDIA MOK keys.
-Build 6.3 is a stabilization milestone, not a new versioning format.
+Build 6.3.1 is a stabilization milestone, not a new versioning format.
 
 ## Acceptance
 
 - [ ] Both CI jobs publish successfully; verify the exact digest and signature
-  for each image, the 6.3 milestone label, and distinct numeric OCI version.
+  for each image, the 6.3.1 milestone label, and distinct numeric OCI version.
 - [ ] Fresh standard and NVIDIA ISOs: compare checksum and installed digest,
   verify the signed update origin, Kinoite installer, encrypted disk, and
   account creation. Stock KDE splash during initial account creation is OK.
@@ -59,3 +59,28 @@ signatures, install and update paths before publishing the v1.0.0 release.
 Document personal-use branding and check Fedora trademark and artwork
 permissions before public distribution (see BRANDING.md). Do not claim
 official Fedora endorsement. No downstream Discover patch is planned.
+
+## 6.3.1 targeted regression follow-up
+
+- [ ] Fresh ISO installer log confirms root migration; no active obsolete
+  root line, physical root compression preserved, other mounts unchanged.
+- [ ] Existing 6.3 VM updates successfully; fstab remains per-machine.
+  Use the guarded runtime migration only if still needed.
+- [ ] Early boot no longer reports unknown groups from tmpfiles/udev.
+  The shared initramfs build includes Fedora bootc's
+  [altfiles approach](https://forge.fedoraproject.org/iot/base-images/src/commit/c80884c45d655ae6d4b8bed0076c851c312e8a6f/minimal/initramfs.yaml)
+  (RHEL-49590), and verifies the embedded NSS maps and numeric IDs.
+  Re-evaluate this workaround when the Fedora base supplies it by default.
+- [ ] Verify boot flag, boot menu and manual rollback. The observed
+  grub-boot-success user service fails to write on a read-only /boot.
+  OSTree intentionally supports read-only /boot and temporarily remounts
+  it for bootloader updates. No safe upstream-compatible automatic boot
+  flag correction has been verified, so this build does not remount /boot
+  permanently, disable the service, change boot policy or claim the flag
+  is fixed. Treat this as an unresolved release acceptance item.
+- [ ] Default nested libvirt network may be inactive when the guest is
+  already on 192.168.122.0/24; use a non-overlapping network for a nested
+  VM test, or test on physical hardware. Do not rewrite users' networks.
+- [ ] Check Snapper timeline creation and file restore; the observed
+  SELinux daemon-reload denial remains unmodified pending runtime tests.
+  Do not relax SELinux or add broad policy exceptions.

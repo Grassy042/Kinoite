@@ -30,7 +30,7 @@ digest="$(skopeo inspect --format '{{.Digest}}' "docker://$ref")"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 cosign verify --key "$key" "$repo@$digest"
 milestone="$(skopeo inspect --format '{{index .Labels "io.github.grassy042.kinoite.build"}}' "docker://$repo@$digest")"
-[[ "$milestone" == 6.3 ]] || { echo "Expected Build 6.3, found '$milestone'. Wait for the development image build to publish." >&2; exit 1; }
+[[ "$milestone" == 6.3.1 ]] || { echo "Expected Build 6.3.1, found '$milestone'. Wait for the development image build to publish." >&2; exit 1; }
 version="$(skopeo inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "docker://$repo@$digest")"
 [[ "$version" =~ ^45\.[0-9]{8}\.[0-9]{6}$ ]] || { echo "Unexpected image version: $version" >&2; exit 1; }
 mkdir -p "$out"

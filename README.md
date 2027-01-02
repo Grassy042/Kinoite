@@ -20,7 +20,7 @@ See [Actions](https://github.com/Grassy042/Kinoite/actions). Neither image shoul
 
 ## Configuration
 
-Build 6.3 is the final development release candidate: it requires the complete libvirt backend and validates socket activation in both images. Build 6.2 improved fresh installs: verified NVIDIA MOK requests, guarded default Btrfs root migration targeting the physical sysroot, Flatpak state creation, and revised boot/login splash branding and hardware-conditional NVIDIA settings autostart. See the installation guide. Both image variants are still pre-release.
+Build 6.3.1 addresses the observed installer boot-reference swap and missing initramfs NSS account maps. Build 6.3 was the initial final development release candidate: it requires the complete libvirt backend and validates socket activation in both images. Build 6.2 improved fresh installs: verified NVIDIA MOK requests, guarded default Btrfs root migration targeting the physical sysroot, Flatpak state creation, and revised boot/login splash branding and hardware-conditional NVIDIA settings autostart. See the installation guide. Both image variants are still pre-release.
 
 The main recipe in `recipes/recipe.yml` imports modules for desktop, repositories/codecs, terminal, gaming, virtualization, recovery, audio, hardware, security and Flatpaks. Native Steam, Virt-Manager, EasyEffects, G502 Hub and system dependencies are built into the image. Everyday apps including Brave, Discord, Surfshark, Waywallen, Vorta and ProtonPlus are declared by the Flatpak module and downloaded after deployment.
 

@@ -30,6 +30,17 @@ class Installer(unittest.TestCase):
         root = Path(self.temp.name)
         self.physical = root / "sysimage"
         self.deployment = root / "sysroot"
+        self.boot_checksum = "a" * 64
+        self.deploy_path = self.physical / "ostree/deploy/default/deploy" / ("b" * 64 + ".0")
+        self.deploy_path.mkdir(parents=True)
+        self.deployment.symlink_to(self.deploy_path, target_is_directory=True)
+        for version in (0, 1):
+            # Match libostree's two levels of relative boot links.
+            link = self.physical / f"ostree/boot.{version}.1/default" / self.boot_checksum / "0"
+            link.parent.mkdir(parents=True)
+            link.symlink_to("../../../deploy/default/deploy/" + self.deploy_path.name,
+                            target_is_directory=True)
+            (self.physical / f"ostree/boot.{version}").symlink_to(f"boot.{version}.1")
         (self.physical / "boot/loader/entries").mkdir(parents=True)
         (self.physical / "ostree/repo").mkdir(parents=True)
         (self.physical / "ostree/repo/config").touch()
@@ -44,18 +55,18 @@ class Installer(unittest.TestCase):
         self.fstab.write_text(self.original)
         self.bls = self.physical / "boot/loader/entries/ostree.conf"
         self.bls.write_text("options root=UUID=1234-abcd " + fs.OLD +
-                            " rd.luks.uuid=luks-example ostree=/ostree/boot.1/default/abc/0 rw\n")
+                            f" rd.luks.uuid=luks-example ostree=/ostree/boot.1/default/{self.boot_checksum}/0 rw\n")
         self.real_run = subprocess.run
 
     def mount(self, path):
-        return ["btrfs", self.uuid, "/root" if path == self.physical else "/root/ostree/deploy/default/deploy/abc.0"]
+        return ["btrfs", self.uuid, "/root" if path == self.physical else "/root/" + str(self.deploy_path.relative_to(self.physical))]
 
     def run_command(self, args, **kwargs):
         if args[0] == "ostree":
             self.assertIn("--sysroot=" + str(self.physical), args)
             self.assertIn("--merge", args)
             self.assertIn("--replace=" + fs.NEW, args)
-            self.bls.write_text(self.bls.read_text().replace(fs.OLD, fs.NEW))
+            self.bls.write_text(self.bls.read_text().replace(fs.OLD, fs.NEW).replace("ostree=/ostree/boot.1/", "ostree=/ostree/boot.0/"))
             return subprocess.CompletedProcess(args, 0)
         return self.real_run(args, **kwargs)
 
@@ -67,6 +78,26 @@ class Installer(unittest.TestCase):
         self.assertIn("# UUID=1234-abcd / btrfs", self.fstab.read_text())
         self.assertIn(fs.NEW, self.bls.read_text())
         self.assertIn("rd.luks.uuid=luks-example", self.bls.read_text())
+        self.assertIn("ostree=/ostree/boot.0/", self.bls.read_text())
+
+    def test_reject_boot_reference_to_different_deployment(self):
+        wrong = self.physical / "ostree/deploy/default/deploy" / ("c" * 64 + ".0")
+        wrong.mkdir()
+        link = self.physical / "ostree/boot.0/default" / self.boot_checksum / "0"
+        link.unlink()
+        link.symlink_to(wrong)
+        with patch.object(fs, "mounted", side_effect=self.mount), patch.object(fs.subprocess, "run", side_effect=self.run_command):
+            with self.assertRaisesRegex(ValueError, "does not resolve"):
+                fs.migrate(self.physical, self.deployment)
+        self.assertEqual(self.fstab.read_text(), self.original)
+
+    def test_reject_missing_boot_reference(self):
+        link = self.physical / "ostree/boot.0/default" / self.boot_checksum / "0"
+        link.unlink()
+        with patch.object(fs, "mounted", side_effect=self.mount), patch.object(fs.subprocess, "run", side_effect=self.run_command):
+            with self.assertRaises(FileNotFoundError):
+                fs.migrate(self.physical, self.deployment)
+        self.assertEqual(self.fstab.read_text(), self.original)
 
     def test_no_change_when_wrong_mount(self):
         with patch.object(fs, "mounted", return_value=["btrfs", "other", "/root"]), patch.object(fs.subprocess, "run") as command:

@@ -57,7 +57,7 @@ esac''',
         self.assertIn("configure-image.sh", common)
         for name in ("recipe.yml", "recipe-nvidia.yml"):
             recipe = (ROOT / "recipes" / name).read_text()
-            self.assertIn('io.github.grassy042.kinoite.build: "6.3"', recipe)
+            self.assertIn('io.github.grassy042.kinoite.build: "6.3.1"', recipe)
             self.assertIn("modules/common.yml", recipe)
         workflow = (ROOT / ".github/workflows/build.yml").read_text()
         self.assertEqual(workflow.count("python3 tests/build63.test.py"), 2)
