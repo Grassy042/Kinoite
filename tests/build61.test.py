@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import json
 import shutil
+import gzip
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "files/system/usr/libexec/kinoite"
@@ -62,6 +63,8 @@ class Build61(unittest.TestCase):
             original = 'Image { source: "images/plasma.svgz" }\nImage { source: "images/kde.svgz" }'
             (src / "Splash.qml").write_text(original)
             (src / "images/plasma.svgz").write_text("upstream")
+            for name in ("busywidget.svgz", "kde.svgz"):
+                (src / "images" / name).write_bytes(gzip.compress(b'<svg xmlns="http://www.w3.org/2000/svg"/>'))
             assets = root / "usr/share/kinoite/branding"
             shutil.copytree(ROOT / "files/system/usr/share/kinoite/branding", assets)
             splash.install(root)
@@ -71,6 +74,7 @@ class Build61(unittest.TestCase):
             self.assertIn('source: "images/kde.svgz"', (target / "contents/splash/Splash.qml").read_text())
             self.assertEqual((target / "contents/splash/images/kinoite.svg").read_bytes(),
                              (assets / "kinoite-symbol-white.svg").read_bytes())
+            self.assertTrue((target / "contents/previews/splash.svg").is_file())
             meta = json.loads((target / "metadata.json").read_text())
             self.assertEqual(meta["KPlugin"]["Id"], splash.PACKAGE)
 

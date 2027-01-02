@@ -20,7 +20,7 @@ See [Actions](https://github.com/Grassy042/Kinoite/actions). Neither image shoul
 
 ## Configuration
 
-Build 6.1 improves fresh installs: verified NVIDIA MOK requests, guarded default Btrfs root migration, Flatpak state creation, and revised boot/login splash branding. See the installation guide. Both image variants are still pre-release.
+Build 6.2 improves fresh installs: verified NVIDIA MOK requests, guarded default Btrfs root migration targeting the physical sysroot, Flatpak state creation, and revised boot/login splash branding and hardware-conditional NVIDIA settings autostart. See the installation guide. Both image variants are still pre-release.
 
 The main recipe in `recipes/recipe.yml` imports modules for desktop, repositories/codecs, terminal, gaming, virtualization, recovery, audio, hardware, security and Flatpaks. Native Steam, Virt-Manager, EasyEffects, G502 Hub and system dependencies are built into the image. Everyday apps including Brave, Discord, Surfshark, Waywallen, Vorta and ProtonPlus are declared by the Flatpak module and downloaded after deployment.
 
@@ -31,7 +31,7 @@ The pinned G502 Hub release is installed with upstream device permission rules. 
 - [Standalone offline ISO and VM tests](docs/INSTALLATION.md)
 - [Image signing, NVIDIA MOK, TPM and disk encryption](docs/SECURITY.md)
 - [Desktop, terminal, audio and Waywallen personalization](docs/PERSONALIZATION.md)
-- [Build 6.1 branding and Discover limitations](docs/BRANDING.md)
+- [Build 6.2 branding and Discover limitations](docs/BRANDING.md)
 - [Guarded Fedora 45 root mount migration](docs/FILESYSTEM.md)
 
 Verify any published image before use:

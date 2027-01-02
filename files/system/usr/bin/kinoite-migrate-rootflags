@@ -51,8 +51,8 @@ def main():
     if not root_uuid or source.lower() != ("UUID=" + root_uuid).lower():
         die("Root fstab device does not match the mounted Btrfs filesystem.")
     opts = set(options.split(","))
-    required = {"subvol=root", "compress=zstd:1", "ro"}
-    allowed = required | {"defaults", "x-systemd.device-timeout=0"}
+    required = {"subvol=root", "compress=zstd:1"}
+    allowed = required | {"ro", "defaults", "x-systemd.device-timeout=0"}
     if not required <= opts <= allowed:
         die("Root mount options differ from the tested default; inspect manually.")
     cmdline = shlex.split(Path("/proc/cmdline").read_text())

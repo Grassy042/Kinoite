@@ -29,6 +29,8 @@ echo "[1/5] Resolve and verify signed source image: $ref"
 digest="$(skopeo inspect --format '{{.Digest}}' "docker://$ref")"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 cosign verify --key "$key" "$repo@$digest"
+milestone="$(skopeo inspect --format '{{index .Labels "io.github.grassy042.kinoite.build"}}' "docker://$repo@$digest")"
+[[ "$milestone" == 6.2 ]] || { echo "Expected Build 6.2, found '$milestone'. Wait for the development image build to publish." >&2; exit 1; }
 version="$(skopeo inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "docker://$repo@$digest")"
 [[ "$version" =~ ^45\.[0-9]{8}\.[0-9]{6}$ ]] || { echo "Unexpected image version: $version" >&2; exit 1; }
 mkdir -p "$out"
@@ -94,7 +96,7 @@ fi
 mv -n "$work/$name" "$final"
 [[ ! -e "$work/$name" ]] || { echo "Output collision; not overwritten" >&2; exit 1; }
 (cd "$out"; sha256sum "$name" > "$name.sha256")
-printf 'reference=%s\ndigest=%s\nversion=%s\nbuilder=%s\n' "$ref" "$digest" "$version" "$builder_ref" > "$final.image"
+printf 'reference=%s\ndigest=%s\nversion=%s\nmilestone=%s\nbuilder=%s\n' "$ref" "$digest" "$version" "$milestone" "$builder_ref" > "$final.image"
 rm -f "$work/mok-password.txt" "$work/nvidia-mok.der" "$work/rootflags.tmpl" "$work/$name-CHECKSUM"
 rmdir "$work" || true
 trap - EXIT

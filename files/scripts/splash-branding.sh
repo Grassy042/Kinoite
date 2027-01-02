@@ -30,6 +30,9 @@ test "$(plymouth-set-default-theme)" = kinoite-bgrt
 
 # KDE's documented splash-only LookAndFeel package; no PLM or global theme changes.
 python3 /usr/libexec/kinoite/install-plasma-splash.py
+preview=/usr/share/plasma/look-and-feel/org.grassy042.kinoite.splash/contents/previews
+rsvg-convert --output="$preview/splash.png" "$preview/splash.svg"
+test -s "$preview/splash.png"
 install -d /etc/xdg
 kwriteconfig6 --file /etc/xdg/ksplashrc --group KSplash --key Engine KSplashQML
 kwriteconfig6 --file /etc/xdg/ksplashrc --group KSplash --key Theme org.grassy042.kinoite.splash

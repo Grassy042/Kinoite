@@ -1,4 +1,4 @@
-# Build 6.1: desktop branding and boot splash
+# Build 6.2: desktop branding and boot splash
 
 This is an unofficial personal Fedora-based remix, not an official Fedora
 product and not affiliated with, endorsed or sponsored by Red Hat or Fedora.
@@ -45,7 +45,7 @@ of trademark permission.
 - The separate splash-only Kinoite LookAndFeel package copies Breeze's
   post-login splash and replaces its center Plasma icon with a white
   standalone Kinoite symbol. Existing explicit user splash choices override
-  the system default. Plasma Login Manager, lock screen and the global
+  the system default; new accounts also inherit an explicit skel default. A static PNG preview is generated from the theme artwork. Plasma Login Manager, lock screen and the global
   theme stay stock. The stock KDE credit is retained.
 - DEFAULT_HOSTNAME=fedora-kinoite is the fallback when no hostname has
   been explicitly configured. Existing hostnames are not overwritten.
@@ -99,7 +99,7 @@ KInfoCenter source:
   and GPU behavior as normal.
 
 
-## Build 6.1 installer acceptance
+## Build 6.2 installer acceptance
 
 Generate both standalone ISOs with the Kinoite variant and validate their
 Anaconda branding. The NVIDIA ISO requests the verified project MOK and the standard ISO requests none. Firmware confirmation remains manual; integrated custom Anaconda UI is not needed. Guide TPM LUKS enrollment only

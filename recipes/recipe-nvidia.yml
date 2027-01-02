@@ -7,6 +7,7 @@ base-image: quay.io/fedora-remix-atomic-desktops-preview/kde
 image-version: 45
 # CI replaces these with the UTC build version so Discover can compare versions.
 labels:
+  io.github.grassy042.kinoite.build: "6.2"
   org.opencontainers.image.vendor: "Grassy042 (unofficial Fedora-based remix)"
   org.opencontainers.image.url: "https://github.com/Grassy042/Kinoite"
   org.opencontainers.image.documentation: "https://github.com/Grassy042/Kinoite/tree/development/docs"

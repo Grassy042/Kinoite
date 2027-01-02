@@ -17,5 +17,6 @@ modules:
       - nvidia.sh
   - type: script
     scripts:
+      - nvidia-autostart.sh
       - initramfs.sh
       - verify-nvidia.sh

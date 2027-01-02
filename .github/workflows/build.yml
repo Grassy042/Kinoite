@@ -21,18 +21,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   bluebuild:
-    name: Build Custom Image
+    name: Build Kinoite (Standard)
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
       id-token: write
-    strategy:
-      fail-fast: false # stop GH from cancelling all matrix builds if one fails
-      matrix:
-        recipe:
-          # !! Add your recipes here
-          - recipe.yml
     steps:
       - name: Checkout development image source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -45,6 +39,7 @@ jobs:
           python3 tests/build6-security.test.py
           python3 tests/build6-iso.test.py
           python3 tests/build61.test.py
+          python3 tests/build62.test.py
           bash -n files/scripts/splash-branding.sh
           bash -n scripts/generate-iso.sh
           bash -n files/scripts/validate-security-setup.sh
@@ -55,10 +50,10 @@ jobs:
       - name: Stamp numeric image version for Discover
         run: bash scripts/stamp-image-version.sh
       # the build is fully handled by the reusable github action
-      - name: Build Custom Image
+      - name: Build standard image
         uses: blue-build/github-action@3a328f18d881fbaeacabc338776775a6c12057a8 # v1.15
         with:
-          recipe: ${{ matrix.recipe }}
+          recipe: recipe.yml
           skip_checkout: true
           cosign_private_key: ${{ secrets.SIGNING_SECRET }}
           registry_token: ${{ github.token }}
@@ -70,7 +65,7 @@ jobs:
           maximize_build_space: true
 
   nvidia:
-    name: Build NVIDIA Testing Image
+    name: Build Kinoite (NVIDIA)
     # Trusted development pushes rebuild signed NVIDIA images once secrets exist.
     if: ${{ github.ref == 'refs/heads/development' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_nvidia)) }}
     runs-on: ubuntu-latest
@@ -107,6 +102,7 @@ jobs:
           python3 tests/build6-security.test.py
           python3 tests/build6-iso.test.py
           python3 tests/build61.test.py
+          python3 tests/build62.test.py
           bash -n files/scripts/splash-branding.sh
           bash -n scripts/generate-iso.sh
           bash -n files/scripts/validate-security-setup.sh

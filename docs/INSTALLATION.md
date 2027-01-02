@@ -1,4 +1,4 @@
-# Build 6.1 release candidate: standalone installation
+# Build 6.2 release candidate: standalone installation
 
 Development image references:
 - Standard: `ghcr.io/grassy042/kinoite-testing:br-development-45`
@@ -17,8 +17,7 @@ missing dependencies and progress instead of exiting silently. BlueBuild CLI
 is no longer required for generating an ISO; the helper invokes the same
 underlying [build-container-installer](https://github.com/JasonN3/build-container-installer/tree/v1.5.0)
 directly with its Kinoite variant and explicit certificate configuration.
-Use the trusted repository `cosign.pub`. Wait until both Build 6.1 image
-jobs have published successfully before running:
+Use the trusted repository `cosign.pub`. Wait until the desired Build 6.2 image job has published successfully before running the matching command:
 
 ```bash
 git switch development
@@ -33,7 +32,7 @@ trusted builder on your build PC. Anaconda retains the stock Kinoite variant.
 No custom installer binaries, PLM modifications or automatic partitioning.
 
 The script verifies the source image digest against the repository's public
-Cosign key, checks the version label, checks for tag changes around the build,
+Cosign key, checks the signed image milestone (6.2) and version label, checks for tag changes around the build,
 and writes versioned ISO files, a SHA-256 checksum and a source manifest
 (`.image`) to `output/`. For NVIDIA, it also exports a **public** certificate
 sidecar from the verified OCI image. If the original public MOK is present
@@ -122,7 +121,7 @@ virtual disk and a snapshot. Test both ISO variants separately.
   signature policy is enforced (`ostree-image-signed:docker://...`).
   If installer policy is not correct, do not declare the ISO ready; verify
   the image and switch to the signed policy as documented below.
-- Check first-login hostname, Flatpak service state, standard BGRT geometry with the white wordmark, and post-login Kinoite splash.
+- Check first-login hostname, Flatpak service state (all six apps; no manual directory creation), standard BGRT geometry with the white wordmark, and default post-login Kinoite splash and its System Settings preview. Check user failed services; the NVIDIA settings autostart should skip the no-GPU VM.
 - Check the normal KDE login, new-user panel, Fastfetch (logo + hardware and physical sysroot disk),
   About this System, G502, EasyEffects, Discover and eventual Flatpaks.
 - Test MOK cancellation, already-enrolled, standard image skip, TPM skip,
@@ -148,5 +147,5 @@ sudo reboot
 
 For NVIDIA use the NVIDIA reference instead. Do not switch variants without
 planning hardware support and MOK enrollment. No new ISO is required for
-ordinary updates. Fresh ISO installations attempt the guarded offline Btrfs root migration; check /root/kinoite-install-rootflags.log and the booted mounts. See [FILESYSTEM.md](FILESYSTEM.md) for the guarded Fedora 45
+ordinary updates. Fresh ISO installations attempt the guarded offline Btrfs root migration; check /var/log/kinoite-install-rootflags.log and the booted mounts. See [FILESYSTEM.md](FILESYSTEM.md) for the guarded Fedora 45
 Btrfs root migration; OS rollback and data snapshots are distinct.

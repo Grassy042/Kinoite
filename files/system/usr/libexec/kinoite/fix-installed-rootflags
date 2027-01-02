@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Installer-only fix for the default Fedora 45 Btrfs/OSTree layout.
+"""Offline installer-only fix for the default Fedora 45 Btrfs/OSTree layout.
 
 Never invoked on update or first boot. Unknown layouts fail closed to the
 existing documented runtime migration. Never directly edit a BLS entry.
@@ -58,28 +58,43 @@ def verify_args(args, source):
     return flags[0]
 
 
-def main():
-    if os.geteuid() != 0 or Path("/run/ostree-booted").exists():
-        raise ValueError("Installer chroot only; use kinoite-migrate-rootflags on a booted system")
-    path = Path("/etc/fstab")
+def mounted(path):
+    return subprocess.check_output(
+        ["findmnt", "--mountpoint", str(path), "--noheadings",
+         "--output", "FSTYPE,UUID,FSROOT"], text=True).strip().split()
+
+
+def verify_mounts(physical, deployment, source):
+    expected = source.lower()
+    for mount, root_predicate in (
+        (mounted(physical), lambda r: r == "/root"),
+        (mounted(deployment), lambda r: r.startswith("/root/ostree/deploy/"))):
+        if (len(mount) != 3 or mount[0] != "btrfs"
+                or ("UUID=" + mount[1]).lower() != expected
+                or not root_predicate(mount[2])):
+            raise ValueError("Installer physical root or deployment mount is not the expected Btrfs layout")
+    if not (physical / "boot").samefile(deployment / "boot"):
+        raise ValueError("Physical and deployment boot mounts differ")
+    if not (physical / "ostree/repo/config").is_file():
+        raise ValueError("Physical OSTree repository missing")
+
+
+def migrate(physical, deployment):
+    path = deployment / "etc/fstab"
     if path.is_symlink() or not path.is_file():
         raise ValueError("Expected regular fstab")
     text = path.read_text()
     source, index, lines = root_entry(text)
-    # Anaconda's OSTree chroot may expose either the physical sysroot or
-    # the deployment subdirectory on that same Btrfs root subvolume.
-    mount = subprocess.check_output(
-        ["findmnt", "--target", "/", "--noheadings", "--output", "FSTYPE,UUID,FSROOT"],
-        text=True).strip().split()
-    if (len(mount) != 3 or mount[0] != "btrfs"
-            or ("UUID=" + mount[1]).lower() != source.lower()
-            or not (mount[2] == "/root" or mount[2].startswith("/root/ostree/"))):
-        raise ValueError("Installer mount cannot be verified as the intended Btrfs root")
-    boot = Path("/boot")
+    verify_mounts(physical, deployment, source)
+    boot = physical / "boot"
+    backup = path.with_name("fstab.kinoite-installer-backup")
+    if backup.exists():
+        raise ValueError("Backup already exists")
     before = bls_args(boot)
     old = verify_args(before, source)
     if old == OLD:
-        subprocess.run(["ostree", "admin", "instutil", "set-kargs", "--merge",
+        subprocess.run(["ostree", "admin", "instutil", "set-kargs",
+                        "--sysroot=" + str(physical), "--merge",
                         "--replace=" + NEW], check=True)
     after = bls_args(boot)
     if (verify_args(after, source) != NEW or
@@ -88,9 +103,6 @@ def main():
         raise ValueError("Unable to verify rootflags and unchanged other boot arguments; fstab retained")
     if path.read_text() != text:
         raise ValueError("fstab changed unexpectedly")
-    backup = path.with_name("fstab.kinoite-installer-backup")
-    if backup.exists():
-        raise ValueError("Backup already exists")
     subprocess.run(["cp", "--preserve=all", "--", str(path), str(backup)], check=True)
     lines[index] = "# Kinoite: physical Btrfs root mounted by kernel root= and rootflags=\n# " + lines[index]
     fd, tmp_name = tempfile.mkstemp(prefix=".fstab-kinoite-", dir=path.parent)
@@ -103,6 +115,14 @@ def main():
     finally:
         tmp.unlink(missing_ok=True)
     print("Default rootflags migrated; fstab backup:", backup)
+
+
+def main():
+    # The hook is executed outside the target chroot. Only Anaconda's fixed
+    # mountpoints are accepted; never use the live installer's own root.
+    if os.geteuid() != 0 or Path("/run/ostree-booted").exists():
+        raise ValueError("Offline installer only; use kinoite-migrate-rootflags on a booted system")
+    migrate(Path("/mnt/sysimage"), Path("/mnt/sysroot"))
 
 
 if __name__ == "__main__":

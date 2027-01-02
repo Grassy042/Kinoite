@@ -28,9 +28,9 @@ sudo snapper -c home list
 Check TPM unlock, Discover update detection, compression, and home/data mounts. If the helper refuses to proceed, send its diagnostic and use the upstream issue as the basis for a manual migration. Do not force the change. If fstab needs restoring, use the exact dated backup printed by the helper (from the affected deployment) and run systemctl daemon-reload before rebooting. Retain a bootable rollback deployment. The runtime helper is never run automatically, and installation-specific files are not baked into the image.
 
 
-## Build 6.1 new ISO installations
+## Build 6.2 new ISO installations
 
-The Kinoite ISO generator adds a late Anaconda post-install hook. Only a
+The Kinoite ISO generator adds a late Anaconda non-chrooted post-install hook. It verifies both the physical /mnt/sysimage mount and the deployed /mnt/sysroot mount, and explicitly targets the physical OSTree sysroot. Only a
 fresh offline default Btrfs installation with one verified BLS entry, a
 matching filesystem UUID and the expected root subvolume/options is eligible.
 The helper uses OSTree's installer kernel-argument command first and verifies
@@ -38,6 +38,6 @@ the resulting rootflags and all other arguments before backing up fstab and
 commenting out the obsolete root line. It does not touch crypttab, any other
 mount, or deployed user preferences. An unrecognized installer mount,
 custom layout, or verification failure retains the original fstab; review
-`sudo cat /root/kinoite-install-rootflags.log` after boot. Use the runtime
+`sudo cat /var/log/kinoite-install-rootflags.log` after boot. Use the runtime
 two-step helper above if the installer skipped the migration. The new hook
 must be tested in a disposable VM before relying on it on real hardware.

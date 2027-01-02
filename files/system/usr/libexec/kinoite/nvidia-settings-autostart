@@ -1,0 +1,23 @@
+#!/usr/bin/python3
+"""Only load NVIDIA user settings when the NVIDIA graphics driver owns a PCI GPU."""
+import os
+from pathlib import Path
+
+
+def has_nvidia_gpu(devices):
+    for device in devices.glob("*"):
+        try:
+            if ((device / "vendor").read_text().strip() == "0x10de"
+                    and (device / "class").read_text().strip().startswith("0x03")
+                    and (device / "driver").resolve(strict=True).name == "nvidia"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+if __name__ == "__main__":
+    if has_nvidia_gpu(Path("/sys/bus/pci/devices")):
+        # Preserve RPM Fusion's normal user-level command on real NVIDIA.
+        os.execv("/usr/bin/nvidia-settings", ["nvidia-settings", "-l"])
+    print("No NVIDIA graphics device bound to the NVIDIA driver; skipping user settings.")
